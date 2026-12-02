@@ -68,6 +68,17 @@ variables, and public hostnames keep their existing names.
 - A Komodo periphery work directory outside this repository, for example
   `/srv/komodo/periphery`.
 
+## Codex worktrees
+
+For a new Codex worktree, select `origin/main` as the starting branch and the
+[`home-server` local environment](.codex/environments/environment.toml). Its
+setup script fetches `origin`, then fast-forwards the new checkout to
+`origin/main` without creating a merge commit. If fetching fails or the histories
+have diverged, the script fails instead of merging them.
+
+Use this environment for fresh worktrees based on `origin/main`. When continuing
+work on a feature branch, choose an environment without this synchronization.
+
 ## Configuration
 
 ### Credential setup
