@@ -139,9 +139,10 @@ dedicated uptime service against the same URL and expected text.
 
 `.github/workflows/validate.yml` runs on pull requests, pushes to `main`, and
 manual dispatch. It parses all Komodo TOML and stack JSON, checks resource/file/
-service/secret references, and renders all seven Compose projects plus the
-optional Discord overlay with dummy credentials. It enforces image tags and
-SHA-256 digests, runs unit tests, and runs five isolated Docker smoke suites:
+service/secret references, and renders the production Compose projects, overlays,
+and OpenBao smoke fixture with dummy credentials. It checks image tags and
+SHA-256 digests, the paired Komodo release and the shared OpenBao pin.
+It runs unit tests and five isolated Docker smoke suites:
 
 - Management readiness, network isolation, native alert delivery, and backup/restore.
 - OpenBao Git deployment through Komodo, scheduled least-privilege snapshots, restore to an isolated vault, and PostgreSQL credential expiry.
@@ -164,11 +165,60 @@ python3 stacks/observability/tests/smoke.py --discord
 python3 tests/smoke_private_access.py
 ```
 
-CI does not delay the existing Komodo push webhook. To prevent invalid changes
-from reaching `main`, use pull requests and configure repository rules to
-require the configuration and all five smoke checks before merging.
+The Komodo push webhook can deploy as soon as `main` advances. The
+[main branch ruleset](../.github/rulesets/main.json) requires a pull request,
+resolved review threads, and all six validation and smoke checks against current
+`main` before merging. The scheduled availability check runs separately.
 
 The management and OpenBao smoke jobs currently use Ubuntu 22.04's Linux 6.8 kernel because
 the pinned MongoDB version rejects newer kernels on the Ubuntu 24.04 runner.
 See [MongoDB's kernel compatibility issue](https://jira.mongodb.org/browse/SERVER-121912).
 Revisit that runner choice before Ubuntu 22.04's hosted-runner retirement.
+
+## GitHub repository settings
+
+Julius reviews agent changes and authorizes merges. Agents that use his GitHub
+login also author PRs as him. GitHub prevents authors from approving their own
+PRs, so the ruleset uses zero required approvals. For a PR opened under his
+login, Julius records his decision by merging or explicitly directing the agent
+to merge. For other authors, `.github/CODEOWNERS` requests his review when a PR
+is ready for review.
+
+To enforce an independent approval later, have agents open PRs under a
+separate identity without repository administration or ruleset bypass access.
+Verify Julius can approve a PR from that identity before enabling one required
+approval. PRs he authors himself would then need a second reviewer.
+
+From a reviewed checkout, an administrator with an authenticated GitHub CLI can
+apply the policy and read the settings back. The target is fixed to
+`jrudavicius/home-server`.
+
+```sh
+python3 scripts/configure_github.py --apply
+```
+
+Run `python3 scripts/configure_github.py` for a read-only check. The script creates
+`Protect main` if missing and checks its effective rules. If the named ruleset
+has drifted, compare it with `.github/rulesets/main.json` in
+[repository rulesets](https://github.com/jrudavicius/home-server/settings/rules).
+Review any differences before updating it. When renaming a required check,
+publish the new job name on a PR before switching the live requirement.
+
+| Area | Policy applied by the script |
+| --- | --- |
+| Main branch | PRs, up-to-date CI, all six checks from GitHub Actions, resolved review threads, force-push and deletion protection, zero bypass actors |
+| Merges | Squash merges, manual merge decisions, an update-branch button and automatic deletion of merged head branches |
+| Actions | Full-length action SHAs, read-only workflow token by default, workflow approvals of PRs disabled, maintainer approval before running fork PR workflows from outside contributors |
+| Repository security | Secret scanning, push protection, Dependabot alerts and eligible security fixes, private vulnerability reports |
+
+For code scanning, review the repository's existing CodeQL setup in
+[Advanced Security](https://github.com/jrudavicius/home-server/settings/security_analysis).
+For a new setup, select **CodeQL → Default**, enable **Python** and **GitHub
+Actions**, and verify a successful scan in Actions. If advanced setup already
+runs, check its coverage there. Switching to default setup disables existing
+advanced CodeQL workflows. [GitHub's CodeQL setup guide](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configure-code-scanning)
+
+Dependabot version updates begin when `.github/dependabot.yml` lands on the
+default branch. For Compose images, review the upstream release and security
+advisories and verify the ARM64 index as described in the
+[image update procedure](../README.md#image-versions-and-updates).

@@ -1,5 +1,12 @@
 # Repository instructions
 
+## Pull requests and review
+
+Work on a topic branch and open a pull request against `main`. Julius reviews
+the diff, verification results, and deployment impact. Leave the PR ready for
+his review and merge it only when he explicitly asks to merge that PR. If its
+contents change after his review, call out the change before merging.
+
 ## Agent skills
 
 ### Issue tracker
