@@ -24,6 +24,36 @@ def repository_file(path):
     return path
 
 
+def render_compose(path, command, env):
+    result = subprocess.run(command + ['config', '--format', 'json'],
+                            env=env, capture_output=True, text=True, check=True)
+    config = json.loads(result.stdout)
+    for service, settings in config['services'].items():
+        if not IMAGE_PIN.fullmatch(settings.get('image', '')):
+            raise ValueError(f'{path.relative_to(ROOT)}:{service} needs an exact tag and digest')
+    print(f'Validated {path.relative_to(ROOT)}')
+    return config
+
+
+def validate_release_pins(configs):
+    management = configs[ROOT / 'docker-compose.yml']['services']
+    tags = {management[service]['image'].split('@')[0].rsplit(':', 1)[1]
+            for service in ('control-plane', 'host-agent')}
+    if len(tags) != 1:
+        raise ValueError('Komodo Core and Periphery must use the same release tag')
+
+    server_image = configs[ROOT / 'stacks/openbao/docker-compose.yml']['services']['server']['image']
+    clients = {
+        'docker-compose.openbao.yml': ('session-agent', 'webhook-agent'),
+        'stacks/openbao-backup/docker-compose.yml': ('agent', 'snapshot'),
+        'tests/fixtures/openbao-monitor/compose.yaml': ('agent',),
+    }
+    for path, services in clients.items():
+        for service in services:
+            if configs[ROOT / path]['services'][service]['image'] != server_image:
+                raise ValueError(f'{path}:{service} must use the OpenBao server tag and digest')
+
+
 def main():
     resources = {}
     for path in sorted((ROOT / 'komodo').glob('*.toml')):
@@ -65,18 +95,15 @@ def main():
     for path in files:
         example = ROOT / 'bootstrap.env.example' if path.parent == ROOT else path.parent / '.env.example'
         command = ['docker', 'compose', '--profile', '*', '--env-file', str(repository_file(example)), '-f', str(path)]
-        result = subprocess.run(command + ['config', '--format', 'json'],
-                                env=env, capture_output=True, text=True, check=True)
-        config = json.loads(result.stdout)
-        configs[path.resolve()] = config
-        for service, settings in config['services'].items():
-            if not IMAGE_PIN.fullmatch(settings.get('image', '')):
-                raise ValueError(f'{path.relative_to(ROOT)}:{service} needs an exact tag and digest')
-        print(f'Validated {path.relative_to(ROOT)}')
+        configs[path] = render_compose(path, command, env)
         for overlay in sorted(path.parent.glob('docker-compose.*.yml')):
-            subprocess.run(command + ['-f', str(overlay), 'config', '--quiet'],
-                           env=env, capture_output=True, text=True, check=True)
-            print(f'Validated optional overlay {overlay.relative_to(ROOT)}')
+            configs[overlay] = render_compose(overlay, command + ['-f', str(overlay)], env)
+
+    fixture = ROOT / 'tests/fixtures/openbao-monitor/compose.yaml'
+    fixture_env = dict(env, RUN_UID='10002', RUN_GID='10002', MONITOR_DB_VOLUME='validation-only')
+    configs[fixture] = render_compose(
+        fixture, ['docker', 'compose', '--env-file', os.devnull, '-f', str(fixture)], fixture_env)
+    validate_release_pins(configs)
 
     for (kind, name), entry in resources.items():
         if kind != 'stack':

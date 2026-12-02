@@ -429,13 +429,19 @@ their Compose files (`image: repository:version@sha256:...`). The digest fixes
 the image contents even if the publisher moves a tag. The pins use manifest
 lists/image indexes with Linux ARM64 support, so Docker selects the Raspberry
 Pi image while retaining support for other published architectures. Registry
-references for the original stacks were verified on 2026-10-18. The OpenBao server and backup Agent share the tested 2.7.2 image pin.
+references for the original stacks were verified on 2026-10-18. The OpenBao server,
+agents, backup and smoke fixture share one image pin.
 
-Komodo Core and Periphery are both pinned to **2.3.3**. Update their two image
+Komodo Core and Periphery use the same release tag. Update their two image
 references together in the root `docker-compose.yml`. Other management images
 are pinned there too; application image pins live in each Stack's Compose file.
 See [Komodo releases](https://github.com/moghtech/komodo/releases) and
 [Docker image digests](https://docs.docker.com/dhi/explore/security-concepts/digests/).
+
+Dependabot proposes weekly GitHub Actions and Compose updates. Review coupled
+Komodo releases together and check the Raspberry Pi architecture for each new
+production image. The Caddy image used by `tests/smoke_private_access.py` is a
+separate test dependency maintained in Python.
 
 Image selection is Git-managed. The old `KOMODO_IMAGE_TAG`, `GRAFANA_IMAGE_TAG`,
 `LOKI_IMAGE_TAG`, and `ALLOY_IMAGE_TAG` environment settings are no longer used.

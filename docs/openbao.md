@@ -104,13 +104,15 @@ Start from this repository on a 64-bit Linux host with Docker Compose, OpenSSL, 
 
    ```sh
    sudo install -o 10002 -g 10002 -m 0400 /private/path/to/backup.snap /srv/server/openbao-recovery/restore.snap
+   recovery_image=$(docker compose --env-file stacks/openbao/.env.example \
+     -f stacks/openbao/docker-compose.yml config --images server)
    docker run --rm -it --network openbao-recovery-link --user 10002:10002 \
      --read-only --cap-drop ALL --security-opt no-new-privileges \
      --tmpfs /session:rw,mode=0700,uid=10002,gid=10002 \
      -e HOME=/session -e BAO_ADDR=https://openbao-server:8200 -e BAO_CACERT=/trust/ca.crt \
      --mount type=bind,src=/srv/server/openbao-recovery/trust,dst=/trust,readonly \
      --mount type=bind,src=/srv/server/openbao-recovery/restore.snap,dst=/restore.snap,readonly \
-     --entrypoint sh openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f
+     --entrypoint sh "$recovery_image"
    ```
 
 4. In that shell check fresh initialization status, initialize and unseal the empty replacement, then log in with its temporary root token at the hidden prompt. A forced restore overwrites the destination state. Keep the original source running separately.

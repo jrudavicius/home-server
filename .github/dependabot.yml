@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+
+  - package-ecosystem: docker-compose
+    directories:
+      - "/"
+      - "/stacks/*"
+      - "/tests/fixtures/openbao-monitor"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      komodo:
+        patterns:
+          - "*moghtech/komodo-core"
+          - "*moghtech/komodo-periphery"
+      shared-images:
+        group-by: dependency-name
+        patterns:
+          - "*"
