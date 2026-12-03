@@ -1,6 +1,6 @@
 # Home Server
 
-The Home Server hosts several capabilities on a shared Raspberry Pi. This glossary defines the terms agreed during product discovery.
+The Home Server hosts several capabilities on a shared Raspberry Pi. This glossary defines the terms agreed during product discovery and technical design.
 
 ## Language
 
@@ -19,6 +19,9 @@ A torrent kept under seedbox management, whether queued, downloading, seeding, o
 A `.torrent` metadata file used to add or re-import a torrent.
 _Avoid_: Downloaded content.
 
+**Saved torrent file**:
+A **Torrent file** kept for later retrieval or re-import independently of the associated **Retained torrent** and **Downloaded content**. Removing either does not remove this copy; the **Owner** deletes it separately.
+
 **Downloaded content**:
 The files transferred by a torrent for the owner to use or seed.
 _Avoid_: Torrent file, when referring to downloaded content.
@@ -29,6 +32,12 @@ _Avoid_: Whole-torrent completion, when only the selected files are complete.
 
 **Owner**:
 The person who administers the seedbox, including its torrents and settings. The first version has one owner.
+
+**Run intent**:
+The **Owner**'s choice to allow a **Retained torrent** to run or to keep it deliberately stopped. Permission to run remains subject to queue eligibility and **Safeguard holds**.
+
+**Safeguard hold**:
+A temporary restriction on a **Retained torrent** because a protection, storage, or shared-resource prerequisite is not met. It does not change the torrent's **Run intent**.
 
 **Seeding policy**:
 The owner's rules for when a completed torrent should continue or stop seeding. A policy can apply to a particular tracker.
