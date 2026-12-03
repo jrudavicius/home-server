@@ -4,6 +4,8 @@ Status: Agreed requirements; technical-design scope amendments agreed on 2026-12
 
 See the [agreed technical design](seedbox-design.md) for implementation choices, deployment assessment, and verification contracts.
 
+Implementation specification: [GitHub issue #14](https://github.com/jrudavicius/home-server/issues/14).
+
 ## Purpose
 
 Provide a personal seedbox on the Raspberry Pi Home Server for secure downloading and continued seeding. The owner belongs to several private trackers and needs to manage seeding and ratios while the Pi also runs other services.

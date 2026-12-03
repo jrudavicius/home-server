@@ -2,6 +2,8 @@
 
 Status: Agreed on 2026-12-03. Implementation and release validation are pending.
 
+Implementation specification: [GitHub issue #14 — Implement the private Transmission seedbox](https://github.com/jrudavicius/home-server/issues/14).
+
 This document records the agreed architecture and operating contracts for the [seedbox PRD](seedbox-prd.md). The implementation specification is tracked in GitHub Issues under the [repository workflow](agents/issue-tracker.md). The PRD defines required outcomes; this document explains how the selected implementation must satisfy them. Use the terms in the [glossary](../GLOSSARY.md).
 
 ## Scope and evidence
