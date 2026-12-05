@@ -468,7 +468,8 @@ To update deliberately:
    the observability smoke test when updating Grafana or Loki, and the
    [management smoke test](#management-readiness-and-network-isolation) when
    updating MongoDB, Core, or Periphery. Confirm a usable backup before upgrades
-   that can change persistent data.
+   that can change persistent data. For the existing Komodo database, follow the
+   [MongoDB 8.0 to 9.0 migration and rollback procedure](docs/komodo-backups.md#upgrade-mongodb-8034-to-908).
 3. Commit the reviewed pins. Application Compose changes are deployed through
    `home-server-deploy` after they reach `main`. For the management stack, run
    these commands from a host terminal in the updated repository checkout:
