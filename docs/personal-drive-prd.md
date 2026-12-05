@@ -10,7 +10,7 @@ Provide a personal cloud-drive experience for documents and arbitrary files on t
 
 Product requirements and acceptance criteria describe user outcomes independently of software. The selected software, capability evidence, configuration needs, and validation gaps appear separately below. This task covers discovery and documentation only; implementation and deployment are outside its scope.
 
-Use the language in [the project glossary](../GLOSSARY.md). The [Seedbox PRD](seedbox-prd.md) supplies context for sharing the Home Server, not a feature list to inherit.
+Use the language in [the project glossary](../GLOSSARY.md).
 
 ## Confirmed product scope
 
