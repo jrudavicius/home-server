@@ -19,7 +19,7 @@ V1 serves one owner. The owner can add a `.torrent` file from any tracker in a b
 | Workflow | On the home network | Away from home |
 | --- | --- | --- |
 | Manage torrents | Sign in to the Seedbox from any device with a browser. | Connect to the owner’s private network, then sign in to the same web interface. |
-| Copy completed files | Use private, authenticated file access to copy downloaded content to a personal device. | Connect to the private network and use the same file-access workflow. |
+| Copy completed files | Use private, authenticated file access to copy downloaded content to a personal device. | Connect to the private network and copy the completed files through private, authenticated access. |
 
 The VPN protects the Home Server’s torrent traffic in both cases. If VPN protection is unavailable, torrent traffic stays blocked until protection returns.
 
