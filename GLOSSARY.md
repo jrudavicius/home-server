@@ -12,6 +12,14 @@ _Avoid_: Seedbox, when referring to the entire device.
 The Home Server capability for downloading and seeding files using the BitTorrent peer-to-peer protocol.
 _Avoid_: Home Server, when referring only to this capability.
 
+**Personal Drive**:
+The **Home Server** capability for storing and accessing personal documents and arbitrary files across the user's devices.
+_Avoid_: Home Server, when referring only to this capability; specialized photo, audiobook, or streaming services.
+
+**Active files**:
+The current files in the **Personal Drive** collection, excluding retained deleted files and earlier file versions.
+_Avoid_: Total storage usage, which also includes recovery data and service overhead.
+
 **Retained torrent**:
 A torrent kept under seedbox management, whether queued, downloading, seeding, or paused. Keeping its downloaded content or a saved torrent file after removal does not make it a retained torrent.
 
