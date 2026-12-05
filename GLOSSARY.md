@@ -1,11 +1,11 @@
 # Home Server
 
-The Home Server hosts several capabilities on a shared Raspberry Pi. This glossary defines the terms agreed during product discovery.
+This glossary defines the Home Server and the capabilities discussed during product discovery.
 
 ## Language
 
 **Home Server**:
-The Raspberry Pi device that hosts the seedbox and other services.
+The shared host for personal services.
 _Avoid_: Seedbox, when referring to the entire device.
 
 **Seedbox**:
