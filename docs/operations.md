@@ -170,8 +170,8 @@ The Komodo push webhook can deploy as soon as `main` advances. The
 resolved review threads, and all six validation and smoke checks against current
 `main` before merging. The scheduled availability check runs separately.
 
-The management and OpenBao smoke jobs currently use Ubuntu 22.04's Linux 6.8 kernel because
-the pinned MongoDB version rejects newer kernels on the Ubuntu 24.04 runner.
+The management and OpenBao smoke jobs use Ubuntu 22.04's Linux 6.8 kernel.
+This runner was selected because the pre-upgrade MongoDB 8.0.34 image rejected newer kernels.
 See [MongoDB's kernel compatibility issue](https://jira.mongodb.org/browse/SERVER-121912).
 Revisit that runner choice before Ubuntu 22.04's hosted-runner retirement.
 

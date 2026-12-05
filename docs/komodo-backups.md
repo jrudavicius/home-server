@@ -84,6 +84,95 @@ This repository configures local snapshots. No off-host destination or transfer
 credentials are configured. Local snapshots alone do not cover loss of the Pi's
 storage. Komodo's gzip files are not encrypted, and contain sensitive data.
 
+## Upgrade MongoDB 8.0.34 to 9.0.8
+
+Schedule a Komodo maintenance window. The root Compose project runs a standalone
+MongoDB. Apply its image update from a Pi terminal using the deployed
+`/srv/komodo/bootstrap.env`, volume prefix and Compose overlays. The
+`home-server-deploy` Procedure manages the application stacks separately.
+
+1. While 8.0.34 is running, check its binary version and feature compatibility
+   version (FCV). The direct upgrade requires a stable FCV of `8.0`.
+
+   ```sh
+   docker compose --env-file /srv/komodo/bootstrap.env exec -T database mongosh --quiet --eval '
+   const admin = db.getSiblingDB("admin");
+   if (admin.auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD).ok !== 1) { quit(1); }
+   const result = admin.runCommand({getParameter: 1, featureCompatibilityVersion: 1});
+   if (result.ok !== 1) { throw new Error(result.errmsg); }
+   printjson({binary: db.version(), fcv: result.featureCompatibilityVersion});
+   '
+   ```
+
+   Proceed when the output shows `8.0.34` and `fcv: { version: '8.0' }`.
+   Resolve any lower or transitioning FCV on 8.0 first. [MongoDB standalone upgrade guide](https://www.mongodb.com/docs/manual/release-notes/9.0-upgrade-from-8.0-standalone/)
+
+2. Pause deployment webhooks, let running Procedures finish, and run and verify
+   **Backup Core Database** as described above. Record the deployed Git revision
+   and the volumes mounted at `/data/db` and `/data/configdb`. Stop the clients
+   before the database.
+
+   ```sh
+   docker inspect --format '{{range .Mounts}}{{println .Destination .Name .Source}}{{end}}' management-database
+   docker compose --env-file /srv/komodo/bootstrap.env stop host-agent control-plane
+   docker compose --env-file /srv/komodo/bootstrap.env stop --timeout 120 database
+   docker inspect --format '{{.State.ExitCode}}' management-database
+   ```
+
+   After a clean exit (`0`), take a cold backup of **both** volume directories
+   printed by `docker inspect`, including their ownership and permissions.
+   Verify that the backup restores into empty volumes and retain it through
+   the upgrade. This is the rollback point.
+
+3. From the checkout pinned to 9.0.8, bring up the database on its original
+   volumes. Wait for its authenticated health check before restarting Komodo.
+
+   ```sh
+   docker compose --env-file /srv/komodo/bootstrap.env pull database
+   docker compose --env-file /srv/komodo/bootstrap.env up -d --wait database
+   docker compose --env-file /srv/komodo/bootstrap.env up -d --wait control-plane host-agent
+   ```
+
+   Repeat the version check. Expect binary `9.0.8` with FCV `8.0`. Verify
+   Komodo login, existing Stacks and Procedures, the `home-server` connection
+   and a new backup before resuming webhooks. Keep FCV at `8.0` during
+   observation. Enabling 9.0-only features is a separate operator decision.
+
+### Roll back to the pre-upgrade database
+
+Pause webhooks and stop the three services in the order above. Keep the 9.0
+volumes for reconciliation. Restoring the cold backup returns Komodo to the
+backup time, so later writes need separate recovery.
+
+Use the recorded checkout with the **8.0.34** image. Restore the cold copies
+into two fresh named Docker volumes. Append a private Compose override to the
+deployment's existing `COMPOSE_FILE` selection, keeping the base file and all
+site overlays in their original order. Substitute the actual restored names.
+
+```yaml
+volumes:
+  komodo-mongo-data:
+    external: true
+    name: komodo-mongo-data-restored
+  komodo-mongo-config:
+    external: true
+    name: komodo-mongo-config-restored
+```
+
+Keep the deployed volume prefix so Core and Periphery reuse their keys. Validate
+the Compose selection and inspect the recreated container before starting it.
+
+```sh
+docker compose --env-file /srv/komodo/bootstrap.env config --quiet
+docker compose --env-file /srv/komodo/bootstrap.env create --force-recreate database
+docker inspect --format '{{.Config.Image}} {{range .Mounts}}{{println .Destination .Name}}{{end}}' management-database
+```
+
+Confirm the old image and the two restored names, then repeat the two
+`up -d --wait` commands and the Komodo checks from step 3. Expect binary
+`8.0.34` and FCV `8.0`. An in-place downgrade of the 9.0 volumes has different
+requirements, including the latest 8.0 patch. [MongoDB standalone downgrade guide](https://www.mongodb.com/docs/manual/release-notes/9.0-downgrade-to-8.0-standalone/)
+
 ## Restore without merging into the live database
 
 Use a host terminal, since Core will be stopped. Start with the same pinned
