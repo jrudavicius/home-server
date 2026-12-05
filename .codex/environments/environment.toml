@@ -1,8 +1,0 @@
-version = 1
-name = "home-server"
-
-[setup]
-script = '''
-git fetch origin &&
-git merge --ff-only origin/main
-'''
