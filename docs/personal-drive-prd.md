@@ -138,11 +138,7 @@ These are measurable acceptance scenarios for the confirmed needs, not results f
 | AC-COEXIST-01 | COEXIST-01 | Use one sample file from Seedbox downloads and one from a media library. Neither appears in Personal Drive until the user deliberately copies it through an agreed file workflow. Each copied file initially matches the source bytes. Using fresh copies for each case, edit, rename, and delete the Personal Drive copy and verify that the source's bytes and path remain unchanged; repeat those operations on the source and verify that the Personal Drive copy remains unchanged. |
 | AC-COEXIST-02 | COEXIST-02, FILE-01, SCALE-01, SCALE-02 | On the actual Home Server, run the agreed file-workflow checks with the planning collection while the Seedbox workload of 100 retained torrents and up to two simultaneous downloads and the agreed other-service workloads remain active. Record competing activity, workflow outcomes, completion times, errors, and any manual transfer restarts. Required uploads, downloads, synchronization, browsing, organization, filename search, and restoration from trash or version history must complete with their expected contents and state preserved. Slower transfers are acceptable without a minimum-speed threshold; a workflow that cannot complete under the agreed load does not pass. Select the other services and their representative activity before this validation. |
 
-## Unresolved decisions
-
-The complete v1 product scope is confirmed, with no remaining product decisions from this discovery. Review will take place in [GitHub PR #17](https://github.com/jrudavicius/home-server/pull/17). The setup choices below and the later Validation gaps section track the deployment details and evidence still needed for the agreed experience.
-
-### Setup choices
+## Setup choices
 
 | Topic | Details to establish for the agreed workflows |
 | --- | --- |
