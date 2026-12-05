@@ -1,6 +1,6 @@
 # Personal Drive Product Requirements
 
-Status: Draft ready for overall v1 scope review. Setup choices and deployment validation remain open.
+Status: Ready for review in [GitHub PR #17](https://github.com/jrudavicius/home-server/pull/17). V1 scope confirmed on 2026-12-05. Setup choices and deployment validation remain open.
 
 Started: 2026-12-02, from the latest `main` verified on GitHub at `7d435d7bd9cd8ad916c302e2b99e8e737e063917`. Last updated: 2026-12-05.
 
@@ -86,7 +86,7 @@ These requirements capture confirmed needs. A requirement's presence does not im
 
 ## Success and acceptance criteria
 
-These are measurable acceptance scenarios for the confirmed needs, not results from an implemented service. The validation collection and device workflows must be agreed before release validation; latency, capacity, and recovery targets will be added through discovery.
+These are measurable acceptance scenarios for the confirmed needs, not results from an implemented service. Establish the representative validation collection and device-specific procedures before release validation, using the confirmed workflows, planning workloads, and timing policies below.
 
 | ID | Requirement | Scenario and pass condition |
 | --- | --- | --- |
@@ -140,11 +140,7 @@ These are measurable acceptance scenarios for the confirmed needs, not results f
 
 ## Unresolved decisions
 
-The individual product questions have confirmed answers recorded in the requirements and decision log. The complete v1 scope is ready for review. The setup choices below and the later Validation gaps section track the deployment details and evidence still needed for the agreed experience.
-
-### Product scope review
-
-Overall confirmation of the complete v1 scope is pending. All product questions identified during this discovery have individual answers recorded.
+The complete v1 product scope is confirmed, with no remaining product decisions from this discovery. Review will take place in [GitHub PR #17](https://github.com/jrudavicius/home-server/pull/17). The setup choices below and the later Validation gaps section track the deployment details and evidence still needed for the agreed experience.
 
 ### Setup choices
 
@@ -353,3 +349,4 @@ These are inputs to later technical design, not instructions to install or chang
 | 2026-12-05 | Manual password reset through independent server access is sufficient for both accounts, with two-factor protection maintained. Use the accepted emergency-code procedure if the authenticator and saved recovery codes are also unavailable. Validate continued file access, account privileges, and normal client use after recovery. |
 | 2026-12-05 | Temporary loss of affected online file operations is acceptable when primary storage fills up or becomes unavailable, until manual recovery. Use prepared offline copies meanwhile and restore from backup when needed, applying the accepted recovery-point loss boundary and verifying recovered contents and access. |
 | 2026-12-05 | Correct completion is sufficient for manual uploads and downloads in v1, with actual timings measured and no minimum speed or fixed completion-time target. |
+| 2026-12-05 | Confirmed the complete v1 product scope and requested that the PRD be marked ready for review in GitHub. Setup choices and deployment validation remain open. The supported Nextcloud configuration, apps, and clients boundary and the discovery/documentation-only scope remain in effect. |
