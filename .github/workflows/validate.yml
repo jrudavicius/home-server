@@ -30,8 +30,8 @@ jobs:
   smoke:
     name: "Smoke: ${{ matrix.suite }}"
     needs: validate
-    # MongoDB 8.0 rejects the 6.19+ kernel on the current 24.04 runner.
-    # Keep its smoke test on 22.04's 6.8 kernel (SERVER-121912).
+    # Keep the Linux 6.8 baseline used by the pre-upgrade MongoDB 8.0.34
+    # management stack (SERVER-121912).
     runs-on: ${{ (matrix.suite == 'management' || matrix.suite == 'openbao') && 'ubuntu-22.04' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     strategy:
