@@ -6,7 +6,7 @@ The [Seedbox PRD](seedbox-prd.md) defines the four v1 requirements and their acc
 
 The owner selected Transmission and its built-in web interface. Use the standard upload dialog to add a `.torrent` file and the default per-torrent view to inspect its size, torrent ratio, status, and other available details. Use Transmission’s supported seeding settings to keep completed content seeding until the owner stops the torrent.
 
-The repository currently pins the LinuxServer Transmission 4.0.6 image, and the owner will upgrade it. The target release and upgrade timing have not yet been specified. The superseded plan in issue #14 assessed 4.1.3. Unless stated otherwise, the upstream links below describe 4.0.6; reassess the version-specific mapping after the upgrade and record the running daemon version when validating v1. [Media stack](../stacks/media/docker-compose.yml) · [Implementation issue #14](https://github.com/jrudavicius/home-server/issues/14)
+The repository currently pins the LinuxServer Transmission 4.0.6 image. Upgrade Transmission as part of v1 implementation, before running the acceptance checks; the target release has not yet been selected. The superseded plan in issue #14 assessed 4.1.3. Unless stated otherwise, the upstream links below describe 4.0.6; reassess the version-specific mapping after the upgrade and record the running daemon version when validating v1. [Media stack](../stacks/media/docker-compose.yml) · [Implementation issue #14](https://github.com/jrudavicius/home-server/issues/14)
 
 ## Transmission feature mapping
 
