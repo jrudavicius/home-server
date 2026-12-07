@@ -42,7 +42,7 @@ The person who administers the seedbox, including its torrents and settings. The
 The owner's rules for when a completed torrent should continue or stop seeding. A policy can apply to a particular tracker.
 
 **Torrent ratio**:
-The torrent client's reported upload-to-download ratio for an individual torrent.
+The ratio reported by the torrent client for an individual torrent, using that client's own calculation.
 _Avoid_: Account ratio.
 
 **Account ratio**:

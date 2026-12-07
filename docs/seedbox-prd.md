@@ -1,143 +1,69 @@
 # Seedbox Product Requirements
 
-Status: Ready for review.
+Status: V1 scope confirmed. Deployment validation is pending. Ready for review in [GitHub PR #18](https://github.com/jrudavicius/home-server/pull/18).
+
+Last updated: 2026-12-07.
 
 ## Purpose
 
-Provide a personal seedbox on the Raspberry Pi Home Server for secure downloading and continued seeding. The owner belongs to several private trackers and needs to manage seeding and ratios while the Pi also runs other services.
+Give the owner a place to download files and keep seeding them on the Raspberry Pi Home Server. The owner can take a copy of the downloaded content and use it on a personal device while the Home Server continues seeding the original.
 
-This PRD defines the desired product independently of the current Home Server deployment. It covers user needs, expected behavior, scope, and acceptance criteria. Software selection and configuration, providers, deployment architecture, and notification-service selection belong to technical design.
+The [v1 technical notes](seedbox-v1-technical-notes.md) record the software choice and how the owner will use it. Implementation work is tracked in [issue #14](https://github.com/jrudavicius/home-server/issues/14).
 
-## Goals and priorities
+For terms such as *torrent file*, *downloaded content*, and *torrent ratio*, see the [project glossary](../GLOSSARY.md).
 
-1. **Protect privacy:** all torrent-related internet traffic requires VPN protection. Privacy takes precedence over uninterrupted transfers.
-2. **Support private-tracker participation:** keep torrents seeding indefinitely by default and provide transfer totals, torrent ratios, and tracker information.
-3. **Work with limited supervision:** allow management from home or away, recover automatically from interruptions, and notify the owner when attention is needed.
-4. **Coexist with other services:** reduce torrent workload during resource contention and preserve existing files when storage is low.
-5. **Keep control with the owner:** manual torrent submission and file selection, with deliberate stopping and deletion.
+## Confirmed product scope
 
-## User and scope
+V1 serves one owner. The owner can add a `.torrent` file from any tracker in a browser and follow its progress from downloading to seeding.
 
-The first release has one administrator: the owner. They use a web interface from a computer or phone to submit and manage torrents and inspect activity. Completed files are available through a supported file-access workflow. Management and file access must be private and authenticated, both at home and remotely.
+| Workflow | On the home network | Away from home |
+| --- | --- | --- |
+| Manage torrents | Sign in to the Seedbox from any device with a browser. | Connect to the owner’s private network, then sign in to the same web interface. |
+| Copy completed files | Use private, authenticated file access to copy downloaded content to a personal device. | Use the documented private file-access connection to authenticate and copy the completed files. |
 
-Selective downloads use uploaded `.torrent` files: the owner adds the torrent paused, chooses which files to download, and then starts it. Magnet links remain supported for whole-torrent downloads. Tracker-specific automatic stopping and display of accumulated seeding time are deferred beyond the first release.
-
-Both private trackers and public torrents are supported, with private-tracker requirements a priority. Completed files are available to the owner's personal devices and other Home Server services while remaining available for seeding.
-
-The owner must also be able to save submitted `.torrent` files and retrieve them later for reuse or re-import. These saved metadata files are distinct from the downloaded content and remain available independently of the associated torrent's presence in the active collection.
-
-The Raspberry Pi host, mandatory VPN protection, and computer/phone web access are agreed constraints. Other Home Server services are outside this PRD except for their use of completed files and their need to share resources with the seedbox.
-
-## Intended scale
-
-The first release targets **100 retained torrents and up to two simultaneous downloads**. Retained torrents include those queued, downloading, seeding, or paused under seedbox management.
-
-This is a planning workload to validate against the selected hardware and representative files. It is not a measurement of the current Pi's capacity. Privacy, recovery, and coexistence requirements must hold at this scale.
-
-## Main user journeys
-
-1. **Submit and manage:** the owner uploads a `.torrent` file or pastes a magnet link for a whole-torrent download. For a selective download, they upload a `.torrent` file with automatic start disabled, choose the files while it is paused, and then start it. They follow its status and can pause, resume, or remove it from a computer or phone.
-2. **Download and seed securely:** downloading proceeds only with VPN protection. Completed torrents continue seeding indefinitely by default, including available content after selected-file completion. The owner deliberately stops torrents when desired; privacy, storage, and resource safeguards still apply.
-3. **Use completed files:** the owner retrieves files from home or away and can resume an interrupted retrieval, or another Home Server service consumes them, while preserving their availability for seeding.
-4. **Respond to a problem:** when protection or storage becomes unavailable, transfers stop safely. The owner receives actionable alerts when attention is needed. Previously running, eligible torrents resume automatically after the prerequisites return.
-5. **Save torrent files:** the owner saves a submitted `.torrent` file and can download it again for later reuse or re-import. Removing the associated torrent or its downloaded content does not delete the saved `.torrent` copy.
-6. **Remove or recover:** removing a torrent keeps its downloaded content by default. Deleting content or a saved `.torrent` copy is an explicit choice. After a reinstall, the owner can recover the torrent list, settings, saved `.torrent` files, and saved seeding state and resume from surviving content.
-7. **Reuse existing content:** the owner associates a torrent with complete or partial files already on the intended storage and requests an integrity recheck. Verified content is reused for seeding or completing the selected download without downloading valid data again.
+The VPN protects the Home Server’s torrent traffic in both cases. If VPN protection is unavailable, torrent traffic stays blocked until protection returns.
 
 ## Product requirements
 
 | ID | Requirement |
 | --- | --- |
-| PRIV-01 | Downloading and seeding must use a VPN so torrent peers do not see the home's internet IP. |
-| PRIV-02 | Transfers must stop when protection is unavailable, with no fallback to an unprotected connection. This applies before protection is established and if protection is lost during operation. |
-| PRIV-03 | All torrent-related internet traffic must remain protected, including peer connections, tracker communication, and name lookups, during startup, normal operation, and reconnection. |
-| PEER-01 | Allow external torrent peers to initiate connections to the seedbox through the VPN. Incoming peer connectivity must work after startup and be restored after VPN reconnection, including changes to the VPN address or assigned peer port, without exposing the home's internet IP. |
-| USER-01 | The first release supports one administrator: the owner. |
-| TRACK-01 | Support the owner's private trackers and public torrents. Compatibility with the owner's selected trackers must be validated before release. |
-| TRACK-02 | Honor private-torrent metadata according to [BEP 27](https://www.bittorrent.org/beps/bep_0027.html): announcements and peer discovery must use only the torrent's authorized trackers, with DHT, peer exchange, and local discovery disabled for that torrent. Preserve this isolation during startup, normal operation, restart, and reconnection, including when public torrents are active alongside private torrents. |
-| ADD-01 | Accept manually submitted `.torrent` files and magnet links through a web interface usable on a computer and phone. |
-| ADD-02 | Support selective downloads through uploaded multi-file `.torrent` files. Allow the owner to add the torrent paused, select which files to download, and then start it, without downloading content before selection. Show selected-file completion separately from completion of the whole torrent and preserve default seeding behavior. File selection before content downloading starts is not required for magnet links in the first release. |
-| META-01 | Allow the owner to save submitted `.torrent` metadata files and retrieve them later through private, authenticated access for reuse or re-import. Preserve a saved copy until the owner explicitly deletes it, independently of removal of the associated torrent or downloaded content. |
-| CONTROL-01 | Show torrent status and provide pause, resume, and removal controls. Deliberate pauses must survive interruptions and restarts. |
-| QUEUE-01 | Allow the owner to manually order downloads waiting to start. When capacity becomes available, start the next eligible torrent in that order, with no more than two downloads active at once. Reordering does not interrupt active downloads or resume deliberately paused or otherwise explicitly stopped torrents. Preserve queue order across restarts and apply the same concurrency limit during recovery. |
-| SEED-01 | Completed torrents continue seeding indefinitely by default until deliberately stopped, subject to privacy, storage, and resource safeguards. The same default applies to available content after selected-file completion, even when the whole torrent remains incomplete. Automatic ratio- and time-based stopping is disabled by default. |
-| ACCESS-01 | Allow the owner to manage torrents and retrieve completed files both at home and remotely through private, authenticated access. |
-| FILE-01 | Allow completed files to be retrieved by personal devices and used by other Home Server services while preserving the files needed for seeding. |
-| FILE-02 | Removing a torrent keeps its downloaded files by default. Deleting its files is a separate, explicit choice that explains the loss of seeding availability and possible effects on other services using those files. |
-| FILE-03 | Allow the owner to associate a torrent with existing complete or partial content and request an integrity recheck. Reuse verified content without downloading it again, and download only missing or invalid data needed for the selected files when the torrent is eligible to run. Rechecking must preserve deliberate pauses, explicit stops, and queue eligibility. |
-| FILE-04 | Allow interrupted retrieval of a completed file to resume without transferring the entire file again, through a supported workflow on a computer and phone, both at home and remotely. Resumed retrieval must remain private and authenticated and preserve the source file's availability for seeding. |
-| RESOURCE-01 | Under resource contention, reduce torrent workload to keep other Home Server services responsive. Torrent throughput yields to those services. |
-| BANDWIDTH-01 | Allow the owner to set separate global upload and download limits for torrent data transfers through the web interface. Apply each limit to the aggregate activity of all torrents and preserve the settings across restarts. These are ceilings, not reserved bandwidth; workload must still reduce further when needed to satisfy RESOURCE-01. |
-| SCALE-01 | Support the planning workload of 100 retained torrents and up to two simultaneous downloads while meeting privacy, management, recovery, and coexistence requirements. |
-| STORAGE-01 | Pause downloads before they consume a configured free-space reserve. Preserve existing files, disable automatic deletion by default, and continue seeding where possible. Tell the owner when space needs to be freed. |
-| STORAGE-02 | When the intended storage is absent at startup or becomes unavailable during activity, prevent affected transfers from starting or continuing and prevent fallback writes to other storage. Preserve recoverable torrent state and notify the owner. When the same storage returns, resume eligible activity under RECOVERY-01. Replacement storage requires an explicit recovery process and must not be treated automatically as the returned original storage. |
-| RECOVERY-01 | After a VPN or storage outage, restart, or power interruption, resume previously running, eligible torrents within five minutes after VPN protection and required storage are available again. Keep deliberately paused or otherwise explicitly stopped torrents stopped. Alert the owner if automatic recovery fails. |
-| RECOVERY-02 | Make the torrent list, queue order, settings, saved `.torrent` files, and saved seeding state recoverable after reinstallation, so activity can resume from surviving content. Downloaded content lost through storage-device failure may be downloaded again; preservation of all downloaded content is outside the first release. |
-| STATS-01 | Show each torrent's uploaded and downloaded amounts, torrent ratio, and tracker, with grouping or filtering by tracker. Display of accumulated seeding time is deferred. The owner checks account-wide ratios on tracker websites in the first release. |
-| ALERT-01 | Deliver actionable alerts outside the dashboard when attention is needed, including persistent VPN failure, low or unavailable storage, tracker problems, and failed automatic recovery. One external delivery channel is sufficient for the first release; its service is selected during technical design. |
+| ACCESS-01 | Let the owner sign in to the Seedbox from any device with a browser. Allow access on the home network. From outside the home, require a connection to the owner’s private network before sign-in. |
+| ADD-01 | Accept a manually uploaded `.torrent` file from any tracker. In the client’s default view for that torrent, show its size, torrent ratio, current status, and other available details. |
+| FILE-01 | When a download finishes, keep seeding the original until the owner stops the torrent. Let the owner copy the completed files to a personal device through private, authenticated file access at home or away while seeding continues. |
+| PRIV-01 | Send all torrent traffic through the VPN, including peer traffic, tracker requests, and torrent-related DNS lookups. Block that traffic whenever VPN protection is unavailable. |
 
 ## Success and acceptance criteria
 
-The first release succeeds when the owner can complete the main journeys at the intended scale while satisfying the following criteria. These are release acceptance conditions, not claims about an implementation that has already been tested.
+Use a torrent with an available seed so the download can complete. The scenarios below define what to verify on the Home Server during implementation.
 
-| Scenario | Expected outcome |
-| --- | --- |
-| Normal protected operation | Downloading and seeding work through the VPN; peers see its address rather than the home's internet IP. Torrent-related tracker communication and name lookups are protected as well. |
-| Incoming peer connectivity | An external peer can initiate a connection and exchange torrent data through the VPN after startup and after reconnection. Repeat with a changed VPN address or assigned peer port; incoming connectivity is restored and the home's internet IP remains unexposed. |
-| Protection unavailable at startup or lost during activity | No torrent-related internet traffic falls back to the unprotected connection. The same condition holds during reconnection. |
-| Manual use from computer and phone | Through a web interface, the owner can submit a `.torrent` file or a magnet link for a whole-torrent download, inspect status, and pause, resume, or remove the torrent. Representative private and public torrents can progress from downloading to seeding. |
-| Selective downloads | From a computer and phone, the owner uploads a multi-file `.torrent` with automatic start disabled, selects a subset of files while the torrent is paused, and starts it only after selection. No content is downloaded before selection. The selected files complete and become available for use without requiring unselected files to finish. The interface distinguishes selected-file completion from whole-torrent completion; available content continues seeding by default. This scenario does not require a magnet-link workflow. |
-| Manual download queue | With two downloads active and several waiting, the owner changes the waiting order from a computer and phone. Active downloads continue; when a slot opens, the next eligible torrent starts in the chosen order. Deliberately paused and otherwise explicitly stopped torrents remain stopped. Queue order survives restart, and normal operation and recovery never exceed two simultaneous downloads. |
-| Private-torrent discovery isolation | With private and public torrents active together, verify that private torrents announce and discover peers only through their authorized trackers and do not use DHT, peer exchange, or local discovery. The same isolation holds after restart and VPN reconnection; public torrents can continue using their permitted discovery mechanisms. |
-| Saving and retrieving torrent files | The owner can save a submitted `.torrent` file, retrieve a usable copy later, and re-import it. The saved copy remains available after removal of the associated torrent or downloaded content, and is removed only through an explicit choice to delete the saved copy. Access remains private and authenticated. |
-| Default seeding and manual stopping | With automatic stopping disabled, completion, reaching a ratio, or elapsed time does not stop seeding. Whole-torrent and selected-file completion both keep available content seeding while required protection and storage are available. The owner can deliberately stop a torrent, and it remains stopped across restarts and recovery. |
-| Home and remote access | The authenticated owner can manage torrents and retrieve files from both locations; unauthenticated access is denied. |
-| Use of completed files | Retrieving a file or making it available to another Home Server service preserves its availability for seeding. |
-| Resumable file retrieval | Interrupt retrieval of a large completed file, then resume using the supported computer and phone workflows, both at home and remotely. Retrieval continues from previously received data without retransferring the whole file, and the completed copy matches the source. Unauthenticated attempts to start or resume retrieval are denied, and the source remains available for seeding. |
-| Removal and deletion | Removing a torrent without explicitly choosing deletion leaves its files intact. Deletion is a separate choice whose effect on seeding and other consumers is explained before it is applied. |
-| Rechecking and reusing existing content | From a computer and phone, the owner can associate existing content with a torrent and request a recheck. Complete, valid content can seed without being downloaded again. With partial or damaged content, verified data is retained and only missing or invalid data needed for selected files is downloaded when eligible. Rechecking a deliberately paused or otherwise explicitly stopped torrent does not resume it; queue limits still apply. |
-| Storage pressure | Before downloads consume the free-space reserve, they pause and the owner is notified. Existing files remain intact; seeding continues where storage and other prerequisites permit. |
-| Intended storage absent at startup | With the intended storage missing, affected transfers do not start, even if the usual storage location is writable on another device. No fallback writes occur, recoverable torrent state is preserved, and the owner receives an actionable alert. |
-| Intended storage lost during activity | Disconnect the intended storage while torrents are running. Affected transfers stop safely without fallback writes, recoverable torrent state is preserved, and the owner is notified. Restoring the same storage resumes only previously running, eligible activity under the routine recovery criteria. |
-| Replacement storage | Substitute a different storage device at the usual location. Transfers remain stopped until the owner explicitly recovers or reestablishes the required content and state; the replacement is not silently accepted as the original device. |
-| Routine interruption and recovery | With a mix of running, deliberately paused, and otherwise explicitly stopped torrents, recovery resumes only previously running, still-eligible torrents within five minutes after protection and required storage return. Failed automatic recovery generates an actionable alert. |
-| Reinstallation | The owner can recover the torrent list, queue order, settings, saved `.torrent` files, and saved seeding state and resume using surviving content. Recovery of the saved `.torrent` files is required even though recovery of all downloaded content after storage-device failure is outside scope. |
-| Intended scale and shared resources | At 100 retained torrents and up to two simultaneous downloads, privacy, management, and recovery checks pass. Under representative competing workloads, torrent workload reduces and other services meet the agreed responsiveness criteria. |
-| Global bandwidth controls | From a computer and phone, the owner can change global upload and download limits independently. With enough active demand, aggregate torrent transfer rates respect each limit over the measurement window established during technical design. Limits survive restart, and competing service workloads can reduce torrent activity further under the shared-resource criteria. |
-| Statistics and notifications | Uploaded and downloaded amounts, torrent ratios, and tracker information are available, with grouping or filtering by tracker. Display of accumulated seeding time is not required. Problems requiring attention reach the owner outside the dashboard with the affected function and the action needed. |
+| ID | Requirement | Scenario and pass condition |
+| --- | --- | --- |
+| AC-ACCESS-01 | ACCESS-01 | Use a computer on the home network and a phone on home Wi-Fi with the remote-access tunnel disconnected on both devices. In each browser, verify the torrent list requires sign-in, then sign in and open it. Repeat from away over the owner’s private network. While away and still signed in, disconnect the private connection. The sign-in page must be unreachable and a fresh network request for the torrent list must fail. |
+| AC-ADD-01 | ADD-01 | Upload a `.torrent` file from a tracker the owner chooses and start the download. In the selected torrent’s default built-in view, read its size, native torrent ratio, current status, and other available details. Observe the status change from downloading to seeding. During a partial download and again while seeding, the displayed ratio must match the client’s reported per-torrent ratio at the displayed precision. A matching zero passes for this transfer. |
+| AC-FILE-01 | FILE-01 | Add a new torrent using the normal defaults. Verify that neither a ratio limit nor an idle-time limit will stop seeding. Once the download finishes, authenticate and copy a completed file to a personal device over the home network. Repeat with the same file from away over the documented private file-access connection. Both copies must match the original, and the torrent must keep seeding. Signed-out reads of that file must be denied on both paths. While away, disconnect the file-access connection and attempt a fresh read of the same file over a new connection using valid file-access credentials. The read must fail. Stop the torrent and confirm that seeding stops. |
+| AC-PRIV-01 | PRIV-01 | During a protected transfer, verify that peer traffic, tracker requests, and torrent-related DNS lookups use the VPN. Begin observing the ordinary uplink before starting the Seedbox with the VPN unavailable. In a separate run, begin observing before interrupting the VPN during an active transfer. Keep observing continuously until protection returns in each run. During each outage, trigger and confirm a peer connection attempt, a tracker request, and a fresh, uncached torrent-related DNS lookup from the Seedbox. No direct torrent traffic may appear on the ordinary uplink at any point in either run. |
 
-Resource and storage parameters, representative competing workloads, and measurable responsiveness thresholds must be established during technical design before release validation. The agreed priority for other services remains fixed.
+## Future features and deferred needs
 
-## Outside the first release
+The following needs are outside v1 and may be considered later.
 
-- Tracker-specific automatic stopping (deferred SEED-02): optional ratio and seeding-time targets for each tracker, with automatic stopping only after all enabled targets are met and explicit per-torrent overrides taking precedence over tracker defaults.
-- Display of accumulated seeding time alongside torrent ratios and transfer totals.
-- File selection before content downloading starts for magnet links; selective downloads use `.torrent` uploads.
-- Automatic torrent discovery and submission from configured feeds. Selection rules and automation behavior remain for a future release.
-- Advanced download scheduling and automatic queue-priority rules; basic manual queue ordering is included.
-- Scheduled, per-torrent, and per-tracker bandwidth limits; global upload and download limits are included.
-- Integrated tracker-account statistics alongside torrent activity.
-- Multiple seedbox administrators or independent per-user collections.
-- Guaranteed recovery of all downloaded content following storage-device failure. Saved `.torrent` files are part of the recoverable seedbox state.
-- Defining the rest of the Home Server's services beyond shared-resource and file-use requirements.
-
-## Technical design follow-up
-
-These decisions must satisfy the PRD and are intentionally left to the next phase:
-
-- Select torrent software and configuration, validating computer/phone web management, the `.torrent` selective-download workflow, persistent queue order, and the two-download limit.
-- Select a VPN provider supporting incoming peer connectivity, private-access mechanism, deployment architecture, and notification-service integration.
-- Choose how to maintain and verify incoming peer connectivity when the VPN address or assigned peer port changes.
-- Choose the private, authenticated file-retrieval mechanism and document supported computer and phone workflows for resuming interrupted retrieval.
-- Validate the selected software against the owner's private trackers and document the manual seeding workflow needed to follow their rules.
-- Choose how to save and retrieve `.torrent` copies independently of the torrent client's managed collection, preserving them after torrent or content removal.
-- Size storage, set the free-space reserve and resource budgets, and define representative coexistence benchmarks.
-- Define default global bandwidth limits and the measurement window for validating aggregate transfer rates.
-- Choose how to verify VPN protection, preserve and restore saved state, identify the intended storage, prevent fallback writes, and recover onto replacement storage.
-- Configure notification delivery, persistence thresholds, and repeat behavior.
-
-The current Home Server implementation may inform a later feasibility assessment; it does not define these requirements.
-
-## Terminology
-
-Use the definitions in [the project glossary](../GLOSSARY.md), including the distinction between a torrent ratio and a tracker account ratio.
+- **Magnet links and file selection:** Add a whole torrent by magnet link. Add a multi-file torrent paused and choose files before downloading, including when using a magnet link. Show selected-file completion separately and keep the selected files seeding.
+- **Automatic submission:** Discover and submit torrents from configured feeds using selection rules.
+- **Saved torrent files:** Save submitted metadata for private retrieval and re-import. Keep each saved torrent file until the owner explicitly deletes it, even after the torrent or downloaded content is removed.
+- **Incoming peer connections:** Let an external peer initiate a connection through the VPN after startup and reconnection, including when the VPN address or assigned peer port changes.
+- **Private-torrent peer discovery:** Restrict announcements and peer discovery to each private torrent’s authorized trackers. Suppress DHT, peer exchange, and local discovery for that torrent at startup, after restart or reconnection, and alongside public torrents.
+- **Pause, resume, removal, and deletion:** Pause, resume, or remove a torrent and preserve deliberate pauses across interruptions and restarts. Keep downloaded files by default on removal. Make deletion a separate choice that explains the effects on seeding and other consumers.
+- **Queues and scheduling:** Manually order waiting downloads, preserve that order across restarts, and admit the next eligible torrent within a two-download limit, including during recovery. Leave active downloads running and deliberately paused torrents stopped when the order changes. Add advanced scheduling and automatic queue priorities.
+- **Automatic seeding rules:** Set ratio and seeding-time targets by tracker. Stop when all enabled targets are met and allow per-torrent overrides.
+- **Torrent and tracker statistics:** Show uploaded and downloaded totals, tracker identity, and accumulated seeding time. Group or filter torrents by tracker and show tracker account statistics alongside torrent activity.
+- **Resumable file copies:** Resume an interrupted private copy on a computer or phone, at home or away, reusing bytes already received.
+- **Reuse of existing content:** Associate a torrent with complete or partial local files, recheck them, and reuse verified pieces. Fetch only missing or invalid data while respecting stops and queue order.
+- **Use by other Home Server services:** Let another service read the original downloaded content while it seeds. Each service’s own features belong to its own requirements.
+- **Workload and shared resources:** Support 100 retained torrents and up to two simultaneous downloads while preserving privacy, management access, and recovery. Reduce torrent work under contention to keep other Home Server services responsive.
+- **Bandwidth controls:** Set separate aggregate upload and download ceilings in the browser and preserve them across restarts. Add scheduled, per-torrent, and per-tracker limits.
+- **Free-space reserve:** Pause downloads before a configured reserve is consumed, preserve existing content, keep automatic deletion off by default, continue seeding when possible, and tell the owner when to free space.
+- **Missing or replaced storage:** Hold affected transfers if the intended disk is missing at startup or lost during use. Prevent writes to a fallback disk, preserve state, and notify the owner. Resume eligible work when the original returns and require explicit recovery for a replacement.
+- **Automatic recovery:** After a VPN or storage outage, restart, or power interruption, resume previously running, eligible torrents within five minutes of protection and storage returning. Preserve deliberate stops and alert the owner if recovery fails.
+- **Reinstallation and disk loss:** Restore the torrent list, queue order, settings, saved torrent files, and seeding state so surviving content can seed again. Recovering all downloaded content after a disk failure would also require a content backup.
+- **External alerts:** Notify the owner through an external channel about persistent VPN failure, low or missing storage, tracker problems, or failed automatic recovery. Include the action needed.
+- **Multiple administrators or collections:** Give additional users administrative access or separate torrent collections.
