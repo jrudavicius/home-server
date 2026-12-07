@@ -14,7 +14,11 @@ lscr.io/linuxserver/transmission:4.1.4-r0-ls372@sha256:dcb8d17da64dbcdcb3662a3db
 
 ## Home and away access
 
-On the home network, the Mac and iPhone connect directly to the Pi’s LAN address. From away, both devices connect through Netcup WireGuard to `10.77.77.2` for browser access and SFTP. The Mac already has a documented Netcup peer. Give the iPhone its own WireGuard key and address, and include that address in the gateway forwarding rules, the Pi’s return route through Netcup, and the Pi’s management allowlist. [Private access on the Pi](../host/portable/README.md#access-and-operation)
+On the home network, the Mac and iPhone connect directly to the Pi’s LAN address. From away, both devices connect through Netcup WireGuard to `10.77.77.2` for browser access and SFTP. The Mac already has a documented Netcup peer. Give the iPhone its own WireGuard key and an unused tunnel IPv4 address. [Private access on the Pi](../host/portable/README.md#access-and-operation)
+
+- On the Netcup gateway, register the iPhone’s public key with its assigned `/32` in that peer’s `AllowedIPs`. Allow forwarding from the iPhone to the Pi and established replies.
+- On the Pi, append the iPhone’s `/32` to the Netcup peer’s `AllowedIPs` alongside the gateway and Mac entries. WireGuard then accepts packets from the iPhone through that peer, and NetworkManager’s `peer-routes=true` installs the return route. Add the iPhone’s address to the Pi’s management allowlist. [WireGuard peer routing](https://www.wireguard.com/#cryptokey-routing)
+- On the iPhone, include the Pi’s `10.77.77.2/32` in the Netcup peer’s `AllowedIPs` so browser and SFTP traffic to the Pi use the tunnel.
 
 Traefik publishes the browser port (default `9091`) and reaches Transmission on the internal `transmission_ui` bridge. Transmission authenticates the owner with its configured username and mounted password secret. Torrent egress uses the `transmission_vpn` bridge, the Pi’s Proton tunnel, and Proton DNS. The host firewall blocks direct internet fallback, IPv6 is disabled for Transmission, and the UI bridge has no internet gateway. [Media stack](../stacks/media/docker-compose.yml) · [Host VPN guard](../host/portable/README.md)
 
