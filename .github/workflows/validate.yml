@@ -70,9 +70,12 @@ jobs:
       - name: Public webhook boundary
         if: matrix.suite == 'private-access'
         run: python3 tests/smoke_private_access.py
-      - name: Seedbox owner sign-in
+      - name: Seedbox owner sign-in, torrent upload and inspection
         if: matrix.suite == 'private-access'
-        run: python3 tests/smoke_seedbox_access.py
+        run: |
+          python3 -m venv "$RUNNER_TEMP/seedbox-web"
+          "$RUNNER_TEMP/seedbox-web/bin/pip" install playwright==1.65.3 torf==4.3.1
+          "$RUNNER_TEMP/seedbox-web/bin/python" tests/smoke_seedbox_access.py
       - name: OpenBao deployment, credential rotation and snapshot recovery
         if: matrix.suite == 'openbao'
         run: python3 tests/smoke_openbao.py
