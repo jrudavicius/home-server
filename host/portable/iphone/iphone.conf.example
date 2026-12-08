@@ -1,0 +1,9 @@
+[Interface]
+PrivateKey = IPHONE_PRIVATE_KEY
+Address = 10.77.77.4/32
+
+[Peer]
+PublicKey = NETCUP_PUBLIC_KEY
+Endpoint = NETCUP_PUBLIC_IPV4:51820
+AllowedIPs = 10.77.77.2/32
+PersistentKeepalive = 25

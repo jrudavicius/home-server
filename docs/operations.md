@@ -142,6 +142,9 @@ manual dispatch. It parses all Komodo TOML and stack JSON, checks resource/file/
 service/secret references, and renders the production Compose projects, overlays,
 and OpenBao smoke fixture with dummy credentials. It checks image tags and
 SHA-256 digests, the paired Komodo release and the shared OpenBao pin.
+On the Linux runner it exercises the host's Proton firewall in temporary network
+namespaces. To run that check locally on Linux with iproute2, ping and nftables
+installed, run `sudo python3 host/portable/test_network.py`.
 It runs unit tests and five isolated Docker smoke suites:
 
 - Management readiness, network isolation, native alert delivery, and backup/restore.
@@ -150,6 +153,10 @@ It runs unit tests and five isolated Docker smoke suites:
 - The same Grafana rules with the Discord overlay, checking actual delivery to
   a local receiver after a synthetic fatal log.
 - Public webhook routing, rejecting application/API paths, other methods and traversal.
+
+The configuration job also starts a disposable SFTP server. Both device keys must
+copy the completed file. The server must deny writes, access to incomplete files,
+and unauthenticated reads.
 
 CI uses no repository secrets, production volumes, or actual Discord webhooks.
 The action dependency is pinned to a commit. Local equivalents require
@@ -163,6 +170,7 @@ python3 tests/smoke_openbao.py
 python3 stacks/observability/tests/smoke.py
 python3 stacks/observability/tests/smoke.py --discord
 python3 tests/smoke_private_access.py
+python3 tests/smoke_seedbox_sftp.py
 ```
 
 The Komodo push webhook can deploy as soon as `main` advances. The

@@ -18,16 +18,21 @@ def key(value):
     return value
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--management-endpoint", required=True)
-    parser.add_argument("--management-public-key", required=True)
-    parser.add_argument("--proton-config", type=Path, required=True)
-    args = parser.parse_args()
-    if os.geteuid() != 0:
-        raise SystemExit("Run as root on the Pi")
+def management_clients(iphone_address):
+    clients = ["10.77.77.1", "10.77.77.3"]
+    if iphone_address is not None:
+        address = ipaddress.IPv4Address(iphone_address)
+        subnet = ipaddress.IPv4Network("10.77.77.0/24")
+        if address not in subnet.hosts() or str(address) in [*clients, "10.77.77.2"]:
+            raise ValueError("Choose an unused management IPv4 address in 10.77.77.4–254")
+        clients.append(str(address))
+    return clients
+
+
+def write_profiles(args, folder, config_path):
     endpoint = str(ipaddress.IPv4Address(args.management_endpoint))
     hub_key = key(args.management_public_key)
+    clients = management_clients(args.iphone_address)
     proton = configparser.ConfigParser(interpolation=None, strict=True)
     proton.read(args.proton_config)
     if set(proton.sections()) != {"Interface", "Peer"}:
@@ -45,9 +50,7 @@ def main():
     proton_port = int(proton_port)
     if not 1 <= proton_port <= 65535 or proton["Peer"]["AllowedIPs"] != "0.0.0.0/0":
         raise ValueError("Expected an IPv4 full-tunnel Proton profile")
-    folder = Path("/etc/NetworkManager/system-connections")
     paths = [folder / f"home-server-{name}.nmconnection" for name in ("netcup", "proton")]
-    config_path = Path("/etc/home-server/portable-network.json")
     if any(path.exists() for path in paths + [config_path]):
         raise SystemExit("Portable profiles already exist; inspect them instead of replacing keys")
     management_private = subprocess.check_output(["wg", "genkey"], text=True).strip()
@@ -87,7 +90,7 @@ method=disabled
 
     contents = [
         profile("netcup", management_private, hub_key, endpoint + ":51820",
-                "10.77.77.1/32;10.77.77.3/32", "10.77.77.2/32", 51822, False),
+                ";".join(ip + "/32" for ip in clients), "10.77.77.2/32", 51822, False),
         profile("proton", private_key, proton_key, f"{proton_endpoint}:{proton_port}",
                 "0.0.0.0/0", address, 51821, True),
     ]
@@ -101,8 +104,23 @@ method=disabled
                    "port": proton_port, "mark": 51821},
         "management": {"interface": "wg-netcup", "endpoint": endpoint,
                        "port": 51820, "mark": 51822,
-                       "clients": ["10.77.77.1", "10.77.77.3"]},
+                       "clients": clients},
     }, indent=2) + "\n")
+    return paths, management_public
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--management-endpoint", required=True)
+    parser.add_argument("--management-public-key", required=True)
+    parser.add_argument("--proton-config", type=Path, required=True)
+    parser.add_argument("--iphone-address", help="Unused IPv4 address reserved for the iPhone on Netcup")
+    args = parser.parse_args()
+    if os.geteuid() != 0:
+        raise SystemExit("Run as root on the Pi")
+    paths, management_public = write_profiles(
+        args, Path("/etc/NetworkManager/system-connections"), Path("/etc/home-server/portable-network.json"),
+    )
     subprocess.run(["nmcli", "connection", "load", *map(str, paths)], check=True)
     print("Inactive profiles prepared. Pi public key:", management_public)
 
