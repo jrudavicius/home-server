@@ -127,14 +127,20 @@ def main():
     secret = ROOT / "tests/fixtures/seedbox-access-password.txt"
     env = {key: value for key, value in os.environ.items()
            if key in ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT")}
-    env.update(TRANSMISSION_USERNAME=project, TRANSMISSION_USER_PASSWORD_FILE=str(secret))
+    env.update(TRANSMISSION_USERNAME=project, TRANSMISSION_USER_PASSWORD_FILE=str(secret),
+               MEDIA_PATH="/example/seedbox-media")
     compose = ["docker", "compose", "-p", project, "--env-file", str(MEDIA / ".env.example"),
                "-f", str(MEDIA / "docker-compose.yml"),
                "-f", str(MEDIA / "docker-compose.seedbox-v1.yml")]
 
     # Give Traefik the same backend name on the fixture's project-scoped UI bridge.
     media = json.loads(subprocess.check_output([*compose, "config", "--format", "json"], env=env))
-    env["SEEDBOX_BACKEND_ALIAS"] = media["services"]["torrent-client"]["container_name"]
+    service = media["services"]["torrent-client"]
+    media_mount = next(mount for mount in service["volumes"] if mount["target"] == "/media")
+    if (media_mount["type"] != "bind" or media_mount["source"] != env["MEDIA_PATH"]
+            or media_mount.get("read_only")):
+        raise AssertionError(f"Expected a writable MEDIA_PATH bind mount, got {media_mount}")
+    env["SEEDBOX_BACKEND_ALIAS"] = service["container_name"]
     compose.extend(["-f", str(ROOT / "tests/fixtures/seedbox-access.yml")])
     try:
         subprocess.run([*compose, "up", "-d", "--wait", "--wait-timeout", "60",
@@ -142,6 +148,9 @@ def main():
         address = subprocess.check_output([*compose, "port", "reverse-proxy", "9091"],
                                           env=env, text=True).strip()
         check_access(address, env["TRANSMISSION_USERNAME"], secret.read_text())
+        with (ROOT / "tests/fixtures/seedbox-seeding.py").open() as checks:
+            subprocess.run([*compose, "exec", "-T", "torrent-client", "python3", "-"],
+                           stdin=checks, env=env, check=True)
     finally:
         subprocess.run([*compose, "down", "--volumes", "--remove-orphans"], env=env, check=True)
 
