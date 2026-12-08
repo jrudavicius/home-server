@@ -154,6 +154,10 @@ It runs unit tests and five isolated Docker smoke suites:
   a local receiver after a synthetic fatal log.
 - Public webhook routing, rejecting application/API paths, other methods and traversal.
 
+The configuration job also starts a disposable SFTP server. Both device keys must
+copy the completed file. The server must deny writes, access to incomplete files,
+and unauthenticated reads.
+
 CI uses no repository secrets, production volumes, or actual Discord webhooks.
 The action dependency is pinned to a commit. Local equivalents require
 **Python 3.11+** and **Docker Compose 2.33.1+**, with Docker running for smoke tests:
@@ -166,6 +170,7 @@ python3 tests/smoke_openbao.py
 python3 stacks/observability/tests/smoke.py
 python3 stacks/observability/tests/smoke.py --discord
 python3 tests/smoke_private_access.py
+python3 tests/smoke_seedbox_sftp.py
 ```
 
 The Komodo push webhook can deploy as soon as `main` advances. The
