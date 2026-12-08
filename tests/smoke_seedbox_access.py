@@ -136,10 +136,18 @@ def main():
     # Give Traefik the same backend name on the fixture's project-scoped UI bridge.
     media = json.loads(subprocess.check_output([*compose, "config", "--format", "json"], env=env))
     service = media["services"]["torrent-client"]
-    media_mount = next(mount for mount in service["volumes"] if mount["target"] == "/media")
-    if (media_mount["type"] != "bind" or media_mount["source"] != env["MEDIA_PATH"]
-            or media_mount.get("read_only")):
-        raise AssertionError(f"Expected a writable MEDIA_PATH bind mount, got {media_mount}")
+    media_root = Path(env["MEDIA_PATH"])
+    for service_name, target, source in (
+        ("streaming-server", "/data", media_root),
+        ("torrent-client", "/media", media_root),
+        ("torrent-client", "/downloads", media_root / "seedbox"),
+        ("torrent-client", "/watch", media_root / "watch"),
+    ):
+        mounts = media["services"][service_name]["volumes"]
+        mount = next(item for item in mounts if item["target"] == target)
+        if (mount["type"] != "bind" or mount["source"] != str(source)
+                or mount.get("read_only") or mount.get("bind", {}).get("create_host_path")):
+            raise AssertionError(f"{service_name}:{target} must use existing writable disk storage: {mount}")
     env["SEEDBOX_BACKEND_ALIAS"] = service["container_name"]
     compose.extend(["-f", str(ROOT / "tests/fixtures/seedbox-access.yml")])
     try:

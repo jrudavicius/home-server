@@ -21,11 +21,12 @@ sudo install -o root -g root -m 0644 host/seedbox-sftp/srv-sftp-seedbox-complete
 
 OpenSSH requires root ownership and no group or other write permission on
 `/srv`, `/srv/sftp` and `/srv/sftp/seedbox`. Keep just the `complete`
-mountpoint inside this chroot. The mount unit uses the media stack’s example
-`MEDIA_PATH` of `/srv/server/media`. If your media directory differs, set
-both `What=` and `RequiresMountsFor=` in the installed unit to the absolute
-path of the actual `seedbox/complete` directory. Confirm it exists on the
-media disk before mounting it.
+mountpoint inside this chroot. The mount unit checks that `/srv/storage` is a
+mount point and exports `/srv/storage/media/seedbox/complete`. Confirm that
+the completed directory exists on the [prepared media disk](../../docs/seedbox-v1-technical-notes.md#prepare-the-media-disk)
+before starting the mount. For a different disk layout, set `What=` and
+`RequiresMountsFor=` to the actual completed directory and
+`ConditionPathIsMountPoint=` to its disk mount point.
 
 ```sh
 sudo systemctl daemon-reload

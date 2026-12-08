@@ -1,9 +1,10 @@
 [Unit]
 Description=Read-only SFTP export of completed Seedbox downloads
-RequiresMountsFor=/srv/server/media/seedbox/complete
+RequiresMountsFor=/srv/storage/media/seedbox/complete
+ConditionPathIsMountPoint=/srv/storage
 
 [Mount]
-What=/srv/server/media/seedbox/complete
+What=/srv/storage/media/seedbox/complete
 Where=/srv/sftp/seedbox/complete
 Type=none
 Options=bind,ro

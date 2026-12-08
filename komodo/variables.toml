@@ -19,7 +19,7 @@ is_secret = false
 [[variable]]
 name = "MEDIA_PATH"
 description = "Shared media root for Plex and Transmission."
-value = "/srv/server/media"
+value = "/srv/storage/media"
 is_secret = false
 
 [[variable]]

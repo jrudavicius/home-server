@@ -26,7 +26,7 @@ Traefik publishes the browser port (default `9091`) and reaches Transmission on 
 
 ## Download directories and read-only SFTP
 
-Use the existing media volume for both directories. Transmission mounts the Pi’s `${MEDIA_PATH}` at `/media`. [Media mounts](../stacks/media/docker-compose.yml)
+The upgraded Pi uses `MEDIA_PATH=/srv/storage/media` on its data disk. Transmission mounts this directory at `/media`. Its stock `/downloads` path also binds to `${MEDIA_PATH}/seedbox`, and `/watch` binds to `${MEDIA_PATH}/watch`. [Media mounts](../stacks/media/docker-compose.yml)
 
 | Use | Path in Transmission | Path on the Pi |
 | --- | --- | --- |
@@ -36,6 +36,30 @@ Use the existing media volume for both directories. Transmission mounts the Pi�
 The staged v1 overlay creates missing download directories on the media volume for the daemon’s UID and GID (both `1000`). Existing directories must already allow that identity to write. Each start sets the session’s incomplete and completed paths and disables the ratio and idle-time stopping limits. New torrents inherit both limits. Transmission moves finished content to the completed directory and seeds the original there. [Transmission file locations and seeding settings](https://github.com/transmission/transmission/blob/4.1.4/docs/Editing-Configuration-Files.md)
 
 Use a dedicated account on the Pi’s SSH service. Give the Mac and iPhone one SFTP key each and authorize both public keys on that account. Require public-key authentication, restrict the account to `internal-sftp -R`, and set `DisableForwarding yes` for this account. In a root-owned chroot, expose only `${MEDIA_PATH}/seedbox/complete` through a read-only bind mount. The owner can copy a completed file while Transmission continues seeding the same original through its writable media mount. [OpenSSH account restrictions](https://man.openbsd.org/sshd_config#ForceCommand) · [Read-only SFTP](https://man.openbsd.org/sftp-server#R) · [Pi SFTP setup](../host/seedbox-sftp/README.md)
+
+### Prepare the media disk
+
+On the Pi, verify the mounted filesystem and create the bind sources on that disk. New directories belong to the media services' UID/GID 1000. Existing directories retain their ownership and permissions.
+
+```sh
+findmnt --mountpoint /srv/storage --output TARGET,SOURCE,FSTYPE
+sudo sh -ec '
+  cd /srv/storage
+  mountpoint -q . || { echo "Mount the data disk at /srv/storage first" >&2; exit 1; }
+  device=$(stat -c %d .)
+  for dir in media media/seedbox media/watch; do
+    if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
+      install -d -o 1000 -g 1000 -m 0755 "$dir"
+    fi
+    if [ ! -d "$dir" ] || [ "$(stat -Lc %d "$dir")" != "$device" ]; then
+      echo "$dir must be a directory on the data disk" >&2
+      exit 1
+    fi
+  done
+'
+```
+
+Compose requires these bind sources to exist. An existing installation that used a different path should check its old media directory and the prior container's `/downloads` mount for files to retain before switching paths.
 
 ## CI coverage and Home Server acceptance
 

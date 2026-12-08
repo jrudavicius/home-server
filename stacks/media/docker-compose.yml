@@ -22,7 +22,11 @@ services:
     volumes:
       - "${PLEX_CONFIG_PATH:?Set PLEX_CONFIG_PATH}:/config"
       - "${TRANSCODE_PATH:?Set TRANSCODE_PATH}:/transcode"
-      - "${MEDIA_PATH:?Set MEDIA_PATH}:/data"
+      - type: bind
+        source: ${MEDIA_PATH:?Set MEDIA_PATH}
+        target: /data
+        bind:
+          create_host_path: false
 
   torrent-client:
     container_name: media-torrent-client
@@ -54,8 +58,22 @@ services:
       - PEERPORT=${TRANSMISSION_PEER_PORT:-51413}
     volumes:
       - "${TRANSMISSION_CONFIG_PATH:?Set TRANSMISSION_CONFIG_PATH}:/config"
-      - "${MEDIA_PATH:?Set MEDIA_PATH}:/media"
-      - "${MEDIA_PATH:?Set MEDIA_PATH}/watch:/watch"
+      - type: bind
+        source: ${MEDIA_PATH:?Set MEDIA_PATH}
+        target: /media
+        bind:
+          create_host_path: false
+      # The base image also uses /downloads before the v1 settings are applied.
+      - type: bind
+        source: ${MEDIA_PATH:?Set MEDIA_PATH}/seedbox
+        target: /downloads
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MEDIA_PATH:?Set MEDIA_PATH}/watch
+        target: /watch
+        bind:
+          create_host_path: false
     secrets:
       - transmission_user_password
 
