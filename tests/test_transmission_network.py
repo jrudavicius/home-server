@@ -1,9 +1,11 @@
 """Deployment invariants; run host/portable/test_network.py for kernel checks."""
 
+import configparser
 import json
 import os
 from pathlib import Path
 import subprocess
+import tomllib
 import unittest
 
 
@@ -38,6 +40,18 @@ class TransmissionNetworking(unittest.TestCase):
         self.assertNotIn("network_mode", self.tx)
         self.assertFalse(self.tx.get("depends_on"))
         self.assertNotIn("wireguard_config", self.media.get("secrets", {}))
+
+    def test_media_defaults_and_completed_export_use_the_storage_disk(self):
+        variables = tomllib.loads((ROOT / "komodo/variables.toml").read_text())["variable"]
+        media_root = Path(next(v["value"] for v in variables if v["name"] == "MEDIA_PATH"))
+        self.assertIn(Path("/srv/storage"), media_root.parents)
+
+        bind = next(m for m in self.tx["volumes"] if m["target"] == "/media")
+        self.assertEqual(Path(bind["source"]), media_root)
+        export = configparser.ConfigParser()
+        export.read(ROOT / "host/seedbox-sftp/srv-sftp-seedbox-complete.mount")
+        self.assertEqual(export["Unit"]["ConditionPathIsMountPoint"], "/srv/storage")
+        self.assertEqual(Path(export["Mount"]["What"]), media_root / "seedbox/complete")
 
     def test_transmission_has_only_protected_egress_and_internal_ui(self):
         self.assertEqual(set(self.tx["networks"]), {"transmission_vpn", "transmission_ui"})
