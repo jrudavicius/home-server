@@ -18,8 +18,14 @@ is_secret = false
 
 [[variable]]
 name = "MEDIA_PATH"
-description = "Shared media root for Plex and Transmission."
-value = "/srv/storage/media"
+description = "Plex library bind mount path."
+value = "/srv/server/media"
+is_secret = false
+
+[[variable]]
+name = "SEEDBOX_PATH"
+description = "Seedbox download and watch directories on the mounted data disk."
+value = "/srv/storage/seedbox"
 is_secret = false
 
 [[variable]]

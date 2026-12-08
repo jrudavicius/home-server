@@ -26,20 +26,21 @@ Traefik publishes the browser port (default `9091`) and reaches Transmission on 
 
 ## Download directories and read-only SFTP
 
-The upgraded Pi uses `MEDIA_PATH=/srv/storage/media` on its data disk. Transmission mounts this directory at `/media`. Its stock `/downloads` path also binds to `${MEDIA_PATH}/seedbox`, and `/watch` binds to `${MEDIA_PATH}/watch`. [Media mounts](../stacks/media/docker-compose.yml)
+The Seedbox has its own directory on the Pi’s data disk, `SEEDBOX_PATH=/srv/storage/seedbox`. Transmission mounts it at `/downloads` and watches the `watch` subdirectory at `/watch`. Plex uses a separate library directory. [Compose mounts](../stacks/media/docker-compose.yml)
 
 | Use | Path in Transmission | Path on the Pi |
 | --- | --- | --- |
-| Partial downloads | `/media/seedbox/incomplete` | `${MEDIA_PATH}/seedbox/incomplete` |
-| Completed downloads, seeding, and copying | `/media/seedbox/complete` | `${MEDIA_PATH}/seedbox/complete` |
+| Partial downloads | `/downloads/incomplete` | `/srv/storage/seedbox/incomplete` |
+| Completed downloads, seeding, and copying | `/downloads/complete` | `/srv/storage/seedbox/complete` |
+| Watched torrent files | `/watch` | `/srv/storage/seedbox/watch` |
 
-The staged v1 overlay creates missing download directories on the media volume for the daemon’s UID and GID (both `1000`). Existing directories must already allow that identity to write. Each start sets the session’s incomplete and completed paths and disables the ratio and idle-time stopping limits. New torrents inherit both limits. Transmission moves finished content to the completed directory and seeds the original there. [Transmission file locations and seeding settings](https://github.com/transmission/transmission/blob/4.1.4/docs/Editing-Configuration-Files.md)
+The staged v1 overlay creates missing download directories for the daemon’s UID and GID (both `1000`). Existing directories must already allow that identity to write. Each start sets the session’s incomplete and completed paths and disables the ratio and idle-time stopping limits. New torrents inherit both limits. Transmission moves finished content to the completed directory and seeds the original there. [Transmission file locations and seeding settings](https://github.com/transmission/transmission/blob/4.1.4/docs/Editing-Configuration-Files.md)
 
-Use a dedicated account on the Pi’s SSH service. Give the Mac and iPhone one SFTP key each and authorize both public keys on that account. Require public-key authentication, restrict the account to `internal-sftp -R`, and set `DisableForwarding yes` for this account. In a root-owned chroot, expose only `${MEDIA_PATH}/seedbox/complete` through a read-only bind mount. The owner can copy a completed file while Transmission continues seeding the same original through its writable media mount. [OpenSSH account restrictions](https://man.openbsd.org/sshd_config#ForceCommand) · [Read-only SFTP](https://man.openbsd.org/sftp-server#R) · [Pi SFTP setup](../host/seedbox-sftp/README.md)
+Use a dedicated account on the Pi’s SSH service. Give the Mac and iPhone one SFTP key each and authorize both public keys on that account. Require public-key authentication, restrict the account to `internal-sftp -R`, and set `DisableForwarding yes` for this account. In a root-owned chroot, expose only `/srv/storage/seedbox/complete` through a read-only bind mount. The owner can copy a completed file while Transmission continues seeding the same original through its writable download directory. [OpenSSH account restrictions](https://man.openbsd.org/sshd_config#ForceCommand) · [Read-only SFTP](https://man.openbsd.org/sftp-server#R) · [Pi SFTP setup](../host/seedbox-sftp/README.md)
 
-### Prepare the media disk
+### Prepare the Seedbox directories
 
-On the Pi, verify the mounted filesystem and create the bind sources on that disk. New directories belong to the media services' UID/GID 1000. Existing directories retain their ownership and permissions.
+On the Pi, verify the mounted filesystem and create the Seedbox directories on that disk. New directories belong to Transmission’s UID/GID 1000. Existing directories retain their ownership and permissions.
 
 ```sh
 findmnt --mountpoint /srv/storage --output TARGET,SOURCE,FSTYPE
@@ -47,7 +48,7 @@ sudo sh -ec '
   cd /srv/storage
   mountpoint -q . || { echo "Mount the data disk at /srv/storage first" >&2; exit 1; }
   device=$(stat -c %d .)
-  for dir in media media/seedbox media/watch; do
+  for dir in seedbox seedbox/incomplete seedbox/complete seedbox/watch; do
     if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
       install -d -o 1000 -g 1000 -m 0755 "$dir"
     fi
@@ -59,7 +60,7 @@ sudo sh -ec '
 '
 ```
 
-Compose requires these bind sources to exist. An existing installation that used a different path should check its old media directory and the prior container's `/downloads` mount for files to retain before switching paths.
+Compose requires the Seedbox root and its watch directory to exist. For an existing installation, check the old download and watch directories for files to retain before switching mounts. Torrents keep their individual download locations. If one points at the previous path, set the torrent’s location in Transmission to its existing files under `/downloads` before resuming.
 
 ## CI coverage and Home Server acceptance
 
@@ -76,7 +77,7 @@ CI already checks the protected bridge, UI isolation, Proton DNS, IPv6 settings,
 
 **In CI**, evaluate the SSH configuration intended for the Pi with `sshd -T -C` for the dedicated file account, once with LAN connection parameters and once with Netcup connection parameters. Require `disableforwarding yes` in both results. With a disposable device key, copy a completed test file and verify that a write inside the completed directory is denied and the incomplete directory is inaccessible. Verify that an unauthenticated read of the completed file is denied. [OpenSSH effective configuration](https://man.openbsd.org/sshd#T)
 
-**On the upgraded Pi**, confirm a uniquely named test file exists in `${MEDIA_PATH}/seedbox/incomplete`. In the authenticated Mac and iPhone copy sessions, verify that only completed downloads are visible. Attempt to create a new disposable file inside the exported completed directory. Creation must fail. Verify that the incomplete directory cannot be listed and that its known test file cannot be read. Check that signed-out reads of the completed file are denied on both paths. From away, disconnect Netcup and attempt a fresh read of the same completed file over a new connection with a valid SFTP key. The read must fail.
+**On the upgraded Pi**, confirm a uniquely named test file exists in `/srv/storage/seedbox/incomplete`. In the authenticated Mac and iPhone copy sessions, verify that only completed downloads are visible. Attempt to create a new disposable file inside the exported completed directory. Creation must fail. Verify that the incomplete directory cannot be listed and that its known test file cannot be read. Check that signed-out reads of the completed file are denied on both paths. From away, disconnect Netcup and attempt a fresh read of the same completed file over a new connection with a valid SFTP key. The read must fail.
 
 ## Tracker compatibility and the displayed ratio
 

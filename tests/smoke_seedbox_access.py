@@ -128,7 +128,7 @@ def main():
     env = {key: value for key, value in os.environ.items()
            if key in ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT")}
     env.update(TRANSMISSION_USERNAME=project, TRANSMISSION_USER_PASSWORD_FILE=str(secret),
-               MEDIA_PATH="/example/seedbox-media")
+               SEEDBOX_PATH="/example/seedbox")
     compose = ["docker", "compose", "-p", project, "--env-file", str(MEDIA / ".env.example"),
                "-f", str(MEDIA / "docker-compose.yml"),
                "-f", str(MEDIA / "docker-compose.seedbox-v1.yml")]
@@ -136,18 +136,13 @@ def main():
     # Give Traefik the same backend name on the fixture's project-scoped UI bridge.
     media = json.loads(subprocess.check_output([*compose, "config", "--format", "json"], env=env))
     service = media["services"]["torrent-client"]
-    media_root = Path(env["MEDIA_PATH"])
-    for service_name, target, source in (
-        ("streaming-server", "/data", media_root),
-        ("torrent-client", "/media", media_root),
-        ("torrent-client", "/downloads", media_root / "seedbox"),
-        ("torrent-client", "/watch", media_root / "watch"),
-    ):
-        mounts = media["services"][service_name]["volumes"]
-        mount = next(item for item in mounts if item["target"] == target)
+    seedbox = Path(env["SEEDBOX_PATH"])
+    mounts = {mount["target"]: mount for mount in service["volumes"]}
+    for target, source in (("/downloads", seedbox), ("/watch", seedbox / "watch")):
+        mount = mounts[target]
         if (mount["type"] != "bind" or mount["source"] != str(source)
                 or mount.get("read_only") or mount.get("bind", {}).get("create_host_path")):
-            raise AssertionError(f"{service_name}:{target} must use existing writable disk storage: {mount}")
+            raise AssertionError(f"Transmission {target} must use existing writable disk storage: {mount}")
     env["SEEDBOX_BACKEND_ALIAS"] = service["container_name"]
     compose.extend(["-f", str(ROOT / "tests/fixtures/seedbox-access.yml")])
     try:

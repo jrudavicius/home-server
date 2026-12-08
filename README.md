@@ -277,8 +277,9 @@ PLEX_TRAEFIK_HOST=plex.home.arpa
 PLEX_CLAIM=
 PLEX_CONFIG_PATH=/srv/server/config/plex
 TRANSCODE_PATH=/srv/server/cache/plex-transcode
-MEDIA_PATH=/srv/storage/media
+MEDIA_PATH=/srv/server/media
 
+SEEDBOX_PATH=/srv/storage/seedbox
 TRANSMISSION_DNS=10.2.0.1
 TRANSMISSION_PEER_PORT=51413
 TRANSMISSION_TRAEFIK_HOST=transmission.home.arpa
@@ -287,10 +288,9 @@ TRANSMISSION_USER_PASSWORD_FILE=/srv/server/config/transmission/transmission_use
 TRANSMISSION_CONFIG_PATH=/srv/server/config/transmission
 ```
 
-The Pi's data disk is mounted at `/srv/storage`. Plex sees its `media`
-directory at `/data` and Transmission sees it at `/media`. Prepare the
-[media directories on the mounted disk](docs/seedbox-v1-technical-notes.md#prepare-the-media-disk)
-before deploying the media stack.
+Transmission stores partial and completed downloads under `/srv/storage/seedbox`.
+Plex uses `MEDIA_PATH` for its own library. Before deploying Transmission,
+[prepare the Seedbox directories](docs/seedbox-v1-technical-notes.md#prepare-the-seedbox-directories).
 
 Create a `.env` file next to `stacks/observability/docker-compose.yml` for
 local manual testing of the observability stack:
@@ -794,6 +794,7 @@ from Git:
 PLEX_CONFIG_PATH
 TRANSCODE_PATH
 MEDIA_PATH
+SEEDBOX_PATH
 TRANSMISSION_DNS
 TRANSMISSION_CONFIG_PATH
 TRANSMISSION_USER_PASSWORD_FILE

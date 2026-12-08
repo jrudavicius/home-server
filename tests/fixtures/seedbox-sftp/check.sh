@@ -16,11 +16,11 @@ for route in 'addr=192.168.88.20,laddr=192.168.88.250' 'addr=10.77.77.3,laddr=10
   grep -Fx 'chrootdirectory /srv/sftp/seedbox' /tmp/effective
 done
 
-# Transmission can still write the same file through the original media path.
-printf 'complete\n' >> /srv/storage/media/seedbox/complete/content
+# Transmission can still write the original through its Seedbox directory.
+printf 'complete\n' >> /srv/storage/seedbox/complete/content
 test "$(cat /srv/sftp/seedbox/complete/content)" = complete
 test "$(ls -A /srv/sftp/seedbox)" = complete
-grep -Fx partial /srv/storage/media/seedbox/incomplete/partial
+grep -Fx partial /srv/storage/seedbox/incomplete/partial
 if touch /srv/sftp/seedbox/complete/disposable; then
   echo 'The completed bind mount allowed a write.' >&2
   exit 1
@@ -43,7 +43,7 @@ must_deny() {
 
 for device in mac iphone; do
   request "get /complete/content /tmp/$device.copy" -i "/tmp/$device"
-  cmp /srv/storage/media/seedbox/complete/content "/tmp/$device.copy"
+  cmp /srv/storage/seedbox/complete/content "/tmp/$device.copy"
 done
 must_deny 'put /tmp/mac.copy /complete/disposable' -i /tmp/mac
 must_deny 'put /tmp/mac.copy /complete/content' -i /tmp/mac
