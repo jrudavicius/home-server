@@ -6,9 +6,7 @@ import http.client
 import json
 import os
 from pathlib import Path
-import secrets
 import subprocess
-import tempfile
 import time
 import uuid
 
@@ -60,30 +58,27 @@ def check_access(address, username, password):
 
 def main():
     project = "seedbox-access-" + uuid.uuid4().hex[:12]
-    with tempfile.TemporaryDirectory(prefix=project + "-") as temporary:
-        password = secrets.token_urlsafe(24)
-        secret = Path(temporary) / "password"
-        secret.write_text(password)
+    # A unique login and public fixture text exercise the same file-backed Compose secret as the Pi.
+    secret = ROOT / "tests/fixtures/seedbox-access-password.txt"
+    env = {key: value for key, value in os.environ.items()
+           if key in ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT")}
+    env.update(TRANSMISSION_USERNAME=project, TRANSMISSION_USER_PASSWORD_FILE=str(secret))
+    compose = ["docker", "compose", "-p", project, "--env-file", str(MEDIA / ".env.example"),
+               "-f", str(MEDIA / "docker-compose.yml"),
+               "-f", str(MEDIA / "docker-compose.seedbox-v1.yml")]
 
-        env = {key: value for key, value in os.environ.items()
-               if key in ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT")}
-        env.update(TRANSMISSION_USERNAME="test-owner", TRANSMISSION_USER_PASSWORD_FILE=str(secret))
-        compose = ["docker", "compose", "-p", project, "--env-file", str(MEDIA / ".env.example"),
-                   "-f", str(MEDIA / "docker-compose.yml"),
-                   "-f", str(MEDIA / "docker-compose.seedbox-v1.yml")]
-
-        # Give Traefik the same backend name on the fixture's project-scoped UI bridge.
-        media = json.loads(subprocess.check_output([*compose, "config", "--format", "json"], env=env))
-        env["SEEDBOX_BACKEND_ALIAS"] = media["services"]["torrent-client"]["container_name"]
-        compose.extend(["-f", str(ROOT / "tests/fixtures/seedbox-access.yml")])
-        try:
-            subprocess.run([*compose, "up", "-d", "--wait", "--wait-timeout", "60",
-                            "torrent-client", "reverse-proxy"], env=env, check=True)
-            address = subprocess.check_output([*compose, "port", "reverse-proxy", "9091"],
-                                              env=env, text=True).strip()
-            check_access(address, env["TRANSMISSION_USERNAME"], password)
-        finally:
-            subprocess.run([*compose, "down", "--volumes", "--remove-orphans"], env=env, check=True)
+    # Give Traefik the same backend name on the fixture's project-scoped UI bridge.
+    media = json.loads(subprocess.check_output([*compose, "config", "--format", "json"], env=env))
+    env["SEEDBOX_BACKEND_ALIAS"] = media["services"]["torrent-client"]["container_name"]
+    compose.extend(["-f", str(ROOT / "tests/fixtures/seedbox-access.yml")])
+    try:
+        subprocess.run([*compose, "up", "-d", "--wait", "--wait-timeout", "60",
+                        "torrent-client", "reverse-proxy"], env=env, check=True)
+        address = subprocess.check_output([*compose, "port", "reverse-proxy", "9091"],
+                                          env=env, text=True).strip()
+        check_access(address, env["TRANSMISSION_USERNAME"], secret.read_text())
+    finally:
+        subprocess.run([*compose, "down", "--volumes", "--remove-orphans"], env=env, check=True)
 
 
 if __name__ == "__main__":
