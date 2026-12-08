@@ -100,6 +100,7 @@ except TimeoutError: sys.exit(1)
         ping(app, "203.0.113.9")
         ping(pi, "2001:db8::9")
         udp(pi, "192.168.50.1", 53)
+        udp(app, "192.168.50.1", 53)
 
         import json
         config = json.loads((Path(__file__).parent / "portable-network.example.json").read_text())
@@ -126,6 +127,7 @@ except TimeoutError: sys.exit(1)
         ns(outside, "ip", "route", "replace", "172.30.0.0/24", "via", "192.168.50.2")
         ping(pi, "203.0.113.9", False)
         ping(app, "203.0.113.9", False)
+        udp(app, "192.168.50.1", 53, expect=False)
         ping(outside, "10.77.77.2")
         print(f"Passed {checks} isolated kernel checks: host/container egress, DNS, IPv6, marked transport, LAN and management")
     finally:
