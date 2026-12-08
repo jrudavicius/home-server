@@ -1,0 +1,3 @@
+# Include inside the existing Netcup forward chain, before its terminal drop.
+iifname "wg0" oifname "wg0" ip saddr $iphone_ipv4 ip daddr 10.77.77.2 ct state new,established accept
+iifname "wg0" oifname "wg0" ip saddr 10.77.77.2 ip daddr $iphone_ipv4 ct state established accept

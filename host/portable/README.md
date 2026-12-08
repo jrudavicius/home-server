@@ -67,6 +67,8 @@ SSH session and arrange a timed rollback before activating the guard or routes.
    directives cause a failure for review. Profiles start with autoconnect off;
    the script refuses to overwrite existing keys. Private keyfiles are saved as
    `/etc/NetworkManager/system-connections/home-server-{netcup,proton}.nmconnection`.
+   If enrolling the iPhone, reserve its address first and pass `--iphone-address`
+   with that IPv4 address. [iPhone browser and SFTP access](iphone/README.md)
 4. Add the printed Pi public key on Netcup with `AllowedIPs = 10.77.77.2/32`.
    Leave its endpoint unset so it can roam. Preserve the existing Mac peer at
    `10.77.77.3/32`. Enable gateway IPv4 forwarding and allow only `wg0` to `wg0`
