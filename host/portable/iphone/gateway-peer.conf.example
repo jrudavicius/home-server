@@ -1,0 +1,3 @@
+[Peer]
+PublicKey = IPHONE_PUBLIC_KEY
+AllowedIPs = 10.77.77.4/32

@@ -24,6 +24,13 @@ jobs:
           persist-credentials: false
       - name: Validate TOML, JSON, Compose, and references
         run: python3 scripts/validate_config.py
+      - name: Verify the iPhone and Mac routes through Netcup in isolated namespaces
+        run: |
+          if ! command -v wg >/dev/null || ! command -v nft >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends wireguard-tools nftables
+          fi
+          sudo python3 host/portable/test_iphone_route.py
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
       - name: Test the Proton firewall in isolated network namespaces
