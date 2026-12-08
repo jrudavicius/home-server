@@ -142,6 +142,9 @@ manual dispatch. It parses all Komodo TOML and stack JSON, checks resource/file/
 service/secret references, and renders the production Compose projects, overlays,
 and OpenBao smoke fixture with dummy credentials. It checks image tags and
 SHA-256 digests, the paired Komodo release and the shared OpenBao pin.
+On the Linux runner it exercises the host's Proton firewall in temporary network
+namespaces. To run that check locally on Linux with iproute2, ping and nftables
+installed, run `sudo python3 host/portable/test_network.py`.
 It runs unit tests and five isolated Docker smoke suites:
 
 - Management readiness, network isolation, native alert delivery, and backup/restore.

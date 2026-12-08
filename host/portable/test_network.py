@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the guard in isolated Linux namespaces; never changes host routes."""
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -29,6 +30,16 @@ def main():
         result = ns(name, "ping", "-n", "-c", "1", "-W", "1", destination, ok=False)
         if (result.returncode == 0) != expect:
             raise AssertionError(f"{name}: ping {destination}, expected success={expect}")
+        checks += 1
+
+    def check_wan_probes(phase):
+        nonlocal checks
+        ruleset = json.loads(ns(outside, "nft", "-j", "list", "table", "inet", "probe").stdout)
+        counters = [entry["counter"] for entry in ruleset["nftables"] if "counter" in entry]
+        packets = {counter["name"]: counter["packets"] for counter in counters}
+        # The unguarded Pi and container each send one public ping and one DNS probe.
+        if packets != {"public_ping": 2, "dns": 2}:
+            raise AssertionError(f"{phase}: ordinary uplink saw {packets}, expected only the unguarded probes")
         checks += 1
 
     def pair(left, left_if, left_ip, right, right_if, right_ip, suffix):
@@ -96,12 +107,23 @@ except TimeoutError: sys.exit(1)
         ns(pi, "ip", "-6", "route", "add", "default", "via", "fd00:50::1")
         for address, port in (("192.168.50.1", 53), ("192.0.2.10", 51820), ("198.51.100.10", 51820)):
             echo(address, port)
+        # Observe requests on the WAN side, independently of whether a reply can reach the sender.
+        ns(outside, "nft", "-f", "-", input="""table inet probe {
+            counter public_ping {}
+            counter dns {}
+            chain observe {
+                type filter hook prerouting priority raw; policy accept;
+                iifname "wan0" ip daddr 203.0.113.9 icmp type echo-request counter name public_ping
+                iifname "wan0" ip daddr 192.168.50.1 udp dport 53 counter name dns
+            }
+        }""")
         ping(pi, "203.0.113.9")
         ping(app, "203.0.113.9")
         ping(pi, "2001:db8::9")
         udp(pi, "192.168.50.1", 53)
+        udp(app, "192.168.50.1", 53)
+        check_wan_probes("unguarded baseline")
 
-        import json
         config = json.loads((Path(__file__).parent / "portable-network.example.json").read_text())
         policy = network.render(config, ["192.168.50.0/24"])
         ns(pi, "/usr/sbin/nft", "-f", "-", input=policy)
@@ -110,6 +132,7 @@ except TimeoutError: sys.exit(1)
         ping(pi, "2001:db8::9", False)
         udp(pi, "192.168.50.1", 53, expect=False)
         udp(app, "192.168.50.1", 53, expect=False)
+        check_wan_probes("guarded startup")
         ping(outside, "192.168.50.2")
         ping(outside, "10.77.77.2")
         udp(pi, "192.0.2.10", 51820, mark=51821)
@@ -126,6 +149,8 @@ except TimeoutError: sys.exit(1)
         ns(outside, "ip", "route", "replace", "172.30.0.0/24", "via", "192.168.50.2")
         ping(pi, "203.0.113.9", False)
         ping(app, "203.0.113.9", False)
+        udp(app, "192.168.50.1", 53, expect=False)
+        check_wan_probes("protected route lost")
         ping(outside, "10.77.77.2")
         print(f"Passed {checks} isolated kernel checks: host/container egress, DNS, IPv6, marked transport, LAN and management")
     finally:
