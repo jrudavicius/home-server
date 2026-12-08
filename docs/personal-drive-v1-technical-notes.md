@@ -1,6 +1,6 @@
 # Personal Drive v1 Technical Notes
 
-Status: Technical discovery supporting the [Personal Drive PRD](personal-drive-prd.md). Setup choices and deployment validation remain open.
+Discovery baseline for the [Personal Drive PRD](personal-drive-prd.md). The [v1 technical design](personal-drive-v1-technical-design.md) records the subsequent deployment decisions and outstanding Raspberry Pi validation.
 
 Last updated: 2026-12-05.
 
