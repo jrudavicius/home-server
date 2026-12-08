@@ -12,6 +12,8 @@ The media stack currently pins LinuxServer Transmission 4.0.6. For v1, use the f
 lscr.io/linuxserver/transmission:4.1.4-r0-ls372@sha256:dcb8d17da64dbcdcb3662a3dbaa491d864d0f3eb6f8c0701244a25a61abf0da9
 ```
 
+The media stack stages this image in a Compose overlay. During the fresh deployment, add `docker-compose.seedbox-v1.yml` after `docker-compose.yml` in the media Stack’s `file_paths` and point Transmission at a fresh configuration directory. Add `{ path = "seedbox/start.sh", services = ["torrent-client"], requires = "Restart" }` to the same Stack’s `config_files` so Komodo restarts Transmission when its startup script changes. [Seedbox v1 overlay](../stacks/media/docker-compose.seedbox-v1.yml) · [Coordinated deployments](../README.md#coordinated-deployments) · [Deployment ticket](https://github.com/jrudavicius/home-server/issues/28)
+
 ## Home and away access
 
 On the home network, the Mac and iPhone connect directly to the Pi’s LAN address. From away, both devices connect through Netcup WireGuard to `10.77.77.2` for browser access and SFTP. The Mac already has a documented Netcup peer. Give the iPhone its own WireGuard key and an unused tunnel IPv4 address. [Private access on the Pi](../host/portable/README.md#access-and-operation)
