@@ -1,0 +1,26 @@
+# Compose resolves paths against the first file, stacks/media/docker-compose.yml.
+services:
+  torrent-client:
+    container_name: !reset null
+    networks:
+      transmission_ui:
+        aliases:
+          - ${SEEDBOX_BACKEND_ALIAS:?Set the production backend name}
+    volumes:
+      - /config
+      - /media
+      - /watch
+  reverse-proxy:
+    extends:
+      file: ../entrypoint/docker-compose.yml
+      service: reverse-proxy
+    container_name: !reset null
+    ports: !override ["127.0.0.1::9091"]
+
+# Give every test run its own networks. Only the proxy has an outbound route.
+networks: !override
+  default: {}
+  transmission_ui:
+    internal: true
+  transmission_vpn:
+    internal: true

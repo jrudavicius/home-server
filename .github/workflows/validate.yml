@@ -54,6 +54,9 @@ jobs:
       - name: Public webhook boundary
         if: matrix.suite == 'private-access'
         run: python3 tests/smoke_private_access.py
+      - name: Seedbox owner sign-in
+        if: matrix.suite == 'private-access'
+        run: python3 tests/smoke_seedbox_access.py
       - name: OpenBao deployment, credential rotation and snapshot recovery
         if: matrix.suite == 'openbao'
         run: python3 tests/smoke_openbao.py
