@@ -279,13 +279,20 @@ PLEX_CONFIG_PATH=/srv/server/config/plex
 TRANSCODE_PATH=/srv/server/cache/plex-transcode
 MEDIA_PATH=/srv/server/media
 
+STORAGE_PATH=/srv/storage
+SEEDBOX_PATH=${STORAGE_PATH}/seedbox
 TRANSMISSION_DNS=10.2.0.1
 TRANSMISSION_PEER_PORT=51413
 TRANSMISSION_TRAEFIK_HOST=transmission.home.arpa
 TRANSMISSION_USERNAME=
 TRANSMISSION_USER_PASSWORD_FILE=/srv/server/config/transmission/transmission_user_password.txt
-TRANSMISSION_CONFIG_PATH=/srv/server/config/transmission
+TRANSMISSION_CONFIG_PATH=/srv/server/config/transmission-v1
 ```
+
+Use `STORAGE_PATH` for the Home Server’s mounted data HDD. Transmission stores
+partial and completed downloads under `SEEDBOX_PATH`, which resolves to
+`/srv/storage/seedbox` on the Pi. Before deploying Transmission,
+[prepare the Seedbox directories](docs/seedbox-v1-technical-notes.md#prepare-the-seedbox-directories).
 
 Create a `.env` file next to `stacks/observability/docker-compose.yml` for
 local manual testing of the observability stack:
@@ -636,12 +643,13 @@ cd stacks/entrypoint
 docker compose up -d
 ```
 
-With the [portable host guard and Transmission networks](host/portable/README.md) in place
-and the entrypoint stack running, start media on the Linux server:
+For a manual deployment, prepare the [Seedbox directories](docs/seedbox-v1-technical-notes.md#prepare-the-seedbox-directories)
+and verify the [host guard and Transmission networks](host/portable/README.md).
+With the entrypoint stack running, start media during the agreed deployment window.
 
 ```sh
 cd stacks/media
-docker compose up -d
+docker compose -f docker-compose.yml -f docker-compose.seedbox-v1.yml up -d
 ```
 
 Start the observability stack manually for local testing:
@@ -789,12 +797,15 @@ from Git:
 PLEX_CONFIG_PATH
 TRANSCODE_PATH
 MEDIA_PATH
+STORAGE_PATH
 TRANSMISSION_DNS
 TRANSMISSION_CONFIG_PATH
 TRANSMISSION_USER_PASSWORD_FILE
 NGROK_INSPECT_PORT
 NGROK_DOCKER_NETWORK
 ```
+
+The media Stack derives its `SEEDBOX_PATH` from the shared `STORAGE_PATH`.
 
 Complete [Credential setup](#credential-setup) before running the deployment
 Procedure: the Stacks require Core secrets loaded from the private bootstrap file.

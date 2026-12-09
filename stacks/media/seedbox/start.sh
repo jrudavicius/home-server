@@ -7,9 +7,9 @@ if [ -z "${USER:-}" ] || [ -z "$(cat "${FILE__PASS:?}")" ]; then
     exit 1
 fi
 
-# Prepare just the new download directories. Existing media permissions and
+# Prepare just the new download directories. Existing permissions and
 # inherited ACLs also govern read access through the completed SFTP export.
-for dir in /media/seedbox/incomplete /media/seedbox/complete; do
+for dir in /downloads/incomplete /downloads/complete; do
     if [ ! -d "$dir" ]; then
         mkdir -p "$dir"
         chown "${PUID:?}:${PGID:?}" "$dir"
@@ -28,8 +28,8 @@ trap 'rm -f "$staged"' EXIT
 jq '. + {
     "rpc-bind-address": "0.0.0.0",
     "incomplete-dir-enabled": true,
-    "incomplete-dir": "/media/seedbox/incomplete",
-    "download-dir": "/media/seedbox/complete",
+    "incomplete-dir": "/downloads/incomplete",
+    "download-dir": "/downloads/complete",
     "ratio-limit-enabled": false,
     "idle-seeding-limit-enabled": false
 }' "$source_settings" > "$staged"

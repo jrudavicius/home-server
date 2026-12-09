@@ -2,7 +2,7 @@
 
 The Mac and iPhone sign in to the Pi’s existing SSH service as `seedbox-files`.
 The account sees completed downloads under `/complete`. Transmission continues
-seeding through its writable media mount. Install this during [Seedbox deployment
+seeding through its writable download directory. Install this during [Seedbox deployment
 and live acceptance](https://github.com/jrudavicius/home-server/issues/28).
 
 ## Prepare the account and export
@@ -21,11 +21,13 @@ sudo install -o root -g root -m 0644 host/seedbox-sftp/srv-sftp-seedbox-complete
 
 OpenSSH requires root ownership and no group or other write permission on
 `/srv`, `/srv/sftp` and `/srv/sftp/seedbox`. Keep just the `complete`
-mountpoint inside this chroot. The mount unit uses the media stack’s example
-`MEDIA_PATH` of `/srv/server/media`. If your media directory differs, set
-both `What=` and `RequiresMountsFor=` in the installed unit to the absolute
-path of the actual `seedbox/complete` directory. Confirm it exists on the
-media disk before mounting it.
+mountpoint inside this chroot. The mount unit checks that `/srv/storage` is a
+mount point and exports `/srv/storage/seedbox/complete`. Confirm that
+the completed directory exists on the [prepared Seedbox disk](../../docs/seedbox-v1-technical-notes.md#prepare-the-seedbox-directories)
+before starting the mount. If either storage setting differs on your host,
+edit the installed unit before enabling it. Set `ConditionPathIsMountPoint=`
+to the absolute value of `STORAGE_PATH`, and `What=` and `RequiresMountsFor=`
+to the absolute value of `SEEDBOX_PATH` followed by `/complete`.
 
 ```sh
 sudo systemctl daemon-reload

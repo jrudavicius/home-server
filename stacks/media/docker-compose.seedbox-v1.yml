@@ -1,7 +1,6 @@
-# Apply with the base media stack when deploying Seedbox v1 in #28.
+# Seedbox startup settings for the Transmission image pinned in the base stack.
 services:
   torrent-client:
-    image: lscr.io/linuxserver/transmission:4.1.4-r0-ls372@sha256:dcb8d17da64dbcdcb3662a3dbaa491d864d0f3eb6f8c0701244a25a61abf0da9
     entrypoint: ["/bin/sh", "/seedbox/start.sh"]
     volumes:
       - ./seedbox/start.sh:/seedbox/start.sh:ro

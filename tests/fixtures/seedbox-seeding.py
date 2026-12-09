@@ -12,8 +12,8 @@ import time
 
 NAME = "seed-in-place"
 PIECES = {"first": b"a" * 16384, "second": b"b" * 16384}
-INCOMPLETE = Path("/media/seedbox/incomplete")
-COMPLETE = Path("/media/seedbox/complete")
+INCOMPLETE = Path("/downloads/incomplete")
+COMPLETE = Path("/downloads/complete")
 
 
 class WebSeed(BaseHTTPRequestHandler):

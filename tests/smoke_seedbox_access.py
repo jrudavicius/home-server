@@ -10,6 +10,7 @@ import re
 import subprocess
 import tempfile
 import time
+import tomllib
 import uuid
 
 from playwright.sync_api import expect, sync_playwright
@@ -17,7 +18,6 @@ from torf import Torrent
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MEDIA = ROOT / "stacks/media"
 
 
 def read_list(address, headers):
@@ -128,18 +128,24 @@ def main():
     env = {key: value for key, value in os.environ.items()
            if key in ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT")}
     env.update(TRANSMISSION_USERNAME=project, TRANSMISSION_USER_PASSWORD_FILE=str(secret),
-               MEDIA_PATH="/example/seedbox-media")
-    compose = ["docker", "compose", "-p", project, "--env-file", str(MEDIA / ".env.example"),
-               "-f", str(MEDIA / "docker-compose.yml"),
-               "-f", str(MEDIA / "docker-compose.seedbox-v1.yml")]
+               STORAGE_PATH="/example/hdd")
+    stacks = tomllib.loads((ROOT / "komodo/stacks.toml").read_text())["stack"]
+    stack = next(s["config"] for s in stacks if s["name"] == "media")
+    directory = ROOT / stack["run_directory"]
+    compose = ["docker", "compose", "-p", project, "--env-file", str(directory / ".env.example")]
+    for path in stack["file_paths"]:
+        compose.extend(["-f", str(directory / path)])
 
     # Give Traefik the same backend name on the fixture's project-scoped UI bridge.
     media = json.loads(subprocess.check_output([*compose, "config", "--format", "json"], env=env))
     service = media["services"]["torrent-client"]
-    media_mount = next(mount for mount in service["volumes"] if mount["target"] == "/media")
-    if (media_mount["type"] != "bind" or media_mount["source"] != env["MEDIA_PATH"]
-            or media_mount.get("read_only")):
-        raise AssertionError(f"Expected a writable MEDIA_PATH bind mount, got {media_mount}")
+    seedbox = Path(env["STORAGE_PATH"]) / "seedbox"
+    mounts = {mount["target"]: mount for mount in service["volumes"]}
+    for target, source in (("/downloads", seedbox), ("/watch", seedbox / "watch")):
+        mount = mounts[target]
+        if (mount["type"] != "bind" or mount["source"] != str(source)
+                or mount.get("read_only") or mount.get("bind", {}).get("create_host_path")):
+            raise AssertionError(f"Transmission {target} must use existing writable disk storage: {mount}")
     env["SEEDBOX_BACKEND_ALIAS"] = service["container_name"]
     compose.extend(["-f", str(ROOT / "tests/fixtures/seedbox-access.yml")])
     try:

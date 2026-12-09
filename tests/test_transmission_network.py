@@ -1,9 +1,11 @@
 """Deployment invariants; run host/portable/test_network.py for kernel checks."""
 
+import configparser
 import json
 import os
 from pathlib import Path
 import subprocess
+import tomllib
 import unittest
 
 
@@ -14,7 +16,7 @@ def compose_config(stack):
     directory = ROOT / "stacks" / stack
     # Do not let an operator's shell override the committed example settings.
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("TRANSMISSION_", "PLEX_", "MEDIA_", "TRANSCODE_"))}
+           if not key.startswith(("TRANSMISSION_", "PLEX_", "MEDIA_", "STORAGE_", "SEEDBOX_", "TRANSCODE_"))}
     # The credential template is deliberately empty; use a test-only username.
     env["TRANSMISSION_USERNAME"] = "test-only-user"
     result = subprocess.run(
@@ -38,6 +40,33 @@ class TransmissionNetworking(unittest.TestCase):
         self.assertNotIn("network_mode", self.tx)
         self.assertFalse(self.tx.get("depends_on"))
         self.assertNotIn("wireguard_config", self.media.get("secrets", {}))
+
+    def test_seedbox_downloads_and_completed_export_use_the_seedbox_directory(self):
+        variables = tomllib.loads((ROOT / "komodo/variables.toml").read_text())["variable"]
+        paths = {v["name"]: v["value"] for v in variables}
+        storage = Path(paths["STORAGE_PATH"])
+        self.assertEqual(storage, Path("/srv/storage"))
+        seedbox = storage / "seedbox"
+
+        stacks = tomllib.loads((ROOT / "komodo/stacks.toml").read_text())["stack"]
+        media_stack = next(s["config"] for s in stacks if s["name"] == "media")
+        stack_env = media_stack["environment"].splitlines()
+        self.assertIn("STORAGE_PATH=[[STORAGE_PATH]]", stack_env)
+        self.assertIn("SEEDBOX_PATH=[[STORAGE_PATH]]/seedbox", stack_env)
+
+        mounts = {m["target"]: Path(m["source"]) for m in self.tx["volumes"] if m["type"] == "bind"}
+        self.assertEqual(mounts["/downloads"], seedbox)
+        self.assertEqual(mounts["/watch"], seedbox / "watch")
+        self.assertNotIn(Path(paths["MEDIA_PATH"]), mounts.values())
+
+        plex = self.media["services"]["streaming-server"]
+        library = next(m["source"] for m in plex["volumes"] if m["target"] == "/data")
+        self.assertEqual(library, paths["MEDIA_PATH"])
+
+        export = configparser.ConfigParser()
+        export.read(ROOT / "host/seedbox-sftp/srv-sftp-seedbox-complete.mount")
+        self.assertEqual(Path(export["Unit"]["ConditionPathIsMountPoint"]), storage)
+        self.assertEqual(Path(export["Mount"]["What"]), seedbox / "complete")
 
     def test_transmission_has_only_protected_egress_and_internal_ui(self):
         self.assertEqual(set(self.tx["networks"]), {"transmission_vpn", "transmission_ui"})

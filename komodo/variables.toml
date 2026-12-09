@@ -18,14 +18,20 @@ is_secret = false
 
 [[variable]]
 name = "MEDIA_PATH"
-description = "Shared media root for Plex and Transmission."
+description = "Plex library bind mount path."
 value = "/srv/server/media"
 is_secret = false
 
 [[variable]]
+name = "STORAGE_PATH"
+description = "Host mount point for the Home Server data HDD."
+value = "/srv/storage"
+is_secret = false
+
+[[variable]]
 name = "TRANSMISSION_CONFIG_PATH"
-description = "Transmission config bind mount path."
-value = "/srv/server/config/transmission"
+description = "Seedbox v1 daemon configuration and torrent state."
+value = "/srv/server/config/transmission-v1"
 is_secret = false
 
 [[variable]]

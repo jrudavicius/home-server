@@ -107,11 +107,12 @@ server = "home-server"
 files_on_host = false
 linked_repo = "home-server"
 run_directory = "stacks/media"
-file_paths = ["docker-compose.yml"]
+file_paths = ["docker-compose.yml", "docker-compose.seedbox-v1.yml"]
 config_files = [
   { path = "../../komodo/stacks.toml", requires = "Redeploy" },
   { path = "../../komodo/variables.toml", requires = "Redeploy" },
   { path = "../../komodo/repos.toml", requires = "Redeploy" },
+  { path = "seedbox/start.sh", services = ["torrent-client"], requires = "Restart" },
 ]
 project_name = "media"
 send_alerts = true
@@ -126,6 +127,8 @@ PLEX_CONFIG_PATH=[[PLEX_CONFIG_PATH]]
 TRANSCODE_PATH=[[TRANSCODE_PATH]]
 MEDIA_PATH=[[MEDIA_PATH]]
 
+STORAGE_PATH=[[STORAGE_PATH]]
+SEEDBOX_PATH=[[STORAGE_PATH]]/seedbox
 TRANSMISSION_DNS=[[TRANSMISSION_DNS]]
 
 TRANSMISSION_PEER_PORT=51413
