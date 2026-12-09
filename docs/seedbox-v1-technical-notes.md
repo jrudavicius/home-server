@@ -26,7 +26,7 @@ Traefik publishes the browser port (default `9091`) and reaches Transmission on 
 
 ## Download directories and read-only SFTP
 
-The Seedbox has its own directory on the Pi’s data disk, `SEEDBOX_PATH=/srv/storage/seedbox`. Transmission mounts it at `/downloads` and watches the `watch` subdirectory at `/watch`. Plex uses a separate library directory. [Compose mounts](../stacks/media/docker-compose.yml)
+The Seedbox has its own directory on the Pi’s data disk, `SEEDBOX_PATH=/srv/storage/seedbox`. Transmission mounts it at `/downloads` and watches the `watch` subdirectory at `/watch`. [Compose mounts](../stacks/media/docker-compose.yml)
 
 | Use | Path in Transmission | Path on the Pi |
 | --- | --- | --- |
