@@ -23,9 +23,9 @@ value = "/srv/server/media"
 is_secret = false
 
 [[variable]]
-name = "SEEDBOX_PATH"
-description = "Seedbox download and watch directories on the mounted data disk."
-value = "/srv/storage/seedbox"
+name = "STORAGE_PATH"
+description = "Host mount point for the Home Server data HDD."
+value = "/srv/storage"
 is_secret = false
 
 [[variable]]

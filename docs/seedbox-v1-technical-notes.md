@@ -26,9 +26,9 @@ Traefik publishes the browser port (default `9091`) and reaches Transmission on 
 
 ## Download directories and read-only SFTP
 
-The Seedbox has its own directory on the Pi’s data disk, `SEEDBOX_PATH=/srv/storage/seedbox`. Transmission mounts it at `/downloads` and watches the `watch` subdirectory at `/watch`. [Compose mounts](../stacks/media/docker-compose.yml)
+The Home Server’s data HDD is mounted at `STORAGE_PATH`, which defaults to `/srv/storage`. The Seedbox uses `SEEDBOX_PATH=${STORAGE_PATH}/seedbox`, giving it `/srv/storage/seedbox` on the Pi. Transmission mounts that directory at `/downloads` and its `watch` subdirectory at `/watch`. [Compose mounts](../stacks/media/docker-compose.yml)
 
-| Use | Path in Transmission | Path on the Pi |
+| Use | Path in Transmission | Default path on the Pi |
 | --- | --- | --- |
 | Partial downloads | `/downloads/incomplete` | `/srv/storage/seedbox/incomplete` |
 | Completed downloads, seeding, and copying | `/downloads/complete` | `/srv/storage/seedbox/complete` |
@@ -43,21 +43,36 @@ Use a dedicated account on the Pi’s SSH service. Give the Mac and iPhone one S
 On the Pi, verify the mounted filesystem and create the Seedbox directories on that disk. New directories belong to Transmission’s UID/GID 1000. Existing directories retain their ownership and permissions.
 
 ```sh
-findmnt --mountpoint /srv/storage --output TARGET,SOURCE,FSTYPE
+STORAGE_PATH=${STORAGE_PATH:-/srv/storage}
+SEEDBOX_PATH=${SEEDBOX_PATH:-"$STORAGE_PATH/seedbox"}
+findmnt --mountpoint "$STORAGE_PATH" --output TARGET,SOURCE,FSTYPE
 sudo sh -ec '
-  cd /srv/storage
-  mountpoint -q . || { echo "Mount the data disk at /srv/storage first" >&2; exit 1; }
+  cd "$1"
+  mountpoint -q . || { echo "Mount the data disk at $1 first" >&2; exit 1; }
+  root=$(realpath -m --relative-to=. -- "$2")
+  case "$root" in
+    .|..|../*) echo "$2 must be under $1" >&2; exit 1 ;;
+  esac
   device=$(stat -c %d .)
-  for dir in seedbox seedbox/incomplete seedbox/complete seedbox/watch; do
+  # Check the nearest existing parent before creating a nested directory.
+  parent=$root
+  while [ ! -e "$parent" ]; do
+    parent=$(dirname -- "$parent")
+  done
+  if [ "$(stat -Lc %d -- "$parent")" != "$device" ]; then
+    echo "$2 is on another filesystem" >&2
+    exit 1
+  fi
+  for dir in "$root" "$root/incomplete" "$root/complete" "$root/watch"; do
     if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
-      install -d -o 1000 -g 1000 -m 0755 "$dir"
+      install -d -o 1000 -g 1000 -m 0755 -- "$dir"
     fi
-    if [ ! -d "$dir" ] || [ "$(stat -Lc %d "$dir")" != "$device" ]; then
+    if [ ! -d "$dir" ] || [ "$(stat -Lc %d -- "$dir")" != "$device" ]; then
       echo "$dir must be a directory on the data disk" >&2
       exit 1
     fi
   done
-'
+' sh "$STORAGE_PATH" "$SEEDBOX_PATH"
 ```
 
 Compose requires the Seedbox root and its watch directory to exist. For an existing installation, check the old download and watch directories for files to retain before switching mounts. Torrents keep their individual download locations. If one points at the previous path, set the torrent’s location in Transmission to its existing files under `/downloads` before resuming.

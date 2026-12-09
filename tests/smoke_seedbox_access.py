@@ -128,7 +128,7 @@ def main():
     env = {key: value for key, value in os.environ.items()
            if key in ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT")}
     env.update(TRANSMISSION_USERNAME=project, TRANSMISSION_USER_PASSWORD_FILE=str(secret),
-               SEEDBOX_PATH="/example/seedbox")
+               STORAGE_PATH="/example/hdd")
     compose = ["docker", "compose", "-p", project, "--env-file", str(MEDIA / ".env.example"),
                "-f", str(MEDIA / "docker-compose.yml"),
                "-f", str(MEDIA / "docker-compose.seedbox-v1.yml")]
@@ -136,7 +136,7 @@ def main():
     # Give Traefik the same backend name on the fixture's project-scoped UI bridge.
     media = json.loads(subprocess.check_output([*compose, "config", "--format", "json"], env=env))
     service = media["services"]["torrent-client"]
-    seedbox = Path(env["SEEDBOX_PATH"])
+    seedbox = Path(env["STORAGE_PATH"]) / "seedbox"
     mounts = {mount["target"]: mount for mount in service["volumes"]}
     for target, source in (("/downloads", seedbox), ("/watch", seedbox / "watch")):
         mount = mounts[target]

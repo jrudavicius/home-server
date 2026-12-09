@@ -16,7 +16,7 @@ def compose_config(stack):
     directory = ROOT / "stacks" / stack
     # Do not let an operator's shell override the committed example settings.
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("TRANSMISSION_", "PLEX_", "MEDIA_", "SEEDBOX_", "TRANSCODE_"))}
+           if not key.startswith(("TRANSMISSION_", "PLEX_", "MEDIA_", "STORAGE_", "SEEDBOX_", "TRANSCODE_"))}
     # The credential template is deliberately empty; use a test-only username.
     env["TRANSMISSION_USERNAME"] = "test-only-user"
     result = subprocess.run(
@@ -44,12 +44,15 @@ class TransmissionNetworking(unittest.TestCase):
     def test_seedbox_downloads_and_completed_export_use_the_seedbox_directory(self):
         variables = tomllib.loads((ROOT / "komodo/variables.toml").read_text())["variable"]
         paths = {v["name"]: v["value"] for v in variables}
-        seedbox = Path(paths["SEEDBOX_PATH"])
-        self.assertEqual(seedbox, Path("/srv/storage/seedbox"))
+        storage = Path(paths["STORAGE_PATH"])
+        self.assertEqual(storage, Path("/srv/storage"))
+        seedbox = storage / "seedbox"
 
         stacks = tomllib.loads((ROOT / "komodo/stacks.toml").read_text())["stack"]
         media_stack = next(s["config"] for s in stacks if s["name"] == "media")
-        self.assertIn("SEEDBOX_PATH=[[SEEDBOX_PATH]]", media_stack["environment"].splitlines())
+        stack_env = media_stack["environment"].splitlines()
+        self.assertIn("STORAGE_PATH=[[STORAGE_PATH]]", stack_env)
+        self.assertIn("SEEDBOX_PATH=[[STORAGE_PATH]]/seedbox", stack_env)
 
         mounts = {m["target"]: Path(m["source"]) for m in self.tx["volumes"] if m["type"] == "bind"}
         self.assertEqual(mounts["/downloads"], seedbox)
@@ -62,7 +65,7 @@ class TransmissionNetworking(unittest.TestCase):
 
         export = configparser.ConfigParser()
         export.read(ROOT / "host/seedbox-sftp/srv-sftp-seedbox-complete.mount")
-        self.assertEqual(export["Unit"]["ConditionPathIsMountPoint"], "/srv/storage")
+        self.assertEqual(Path(export["Unit"]["ConditionPathIsMountPoint"]), storage)
         self.assertEqual(Path(export["Mount"]["What"]), seedbox / "complete")
 
     def test_transmission_has_only_protected_egress_and_internal_ui(self):

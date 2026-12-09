@@ -279,7 +279,8 @@ PLEX_CONFIG_PATH=/srv/server/config/plex
 TRANSCODE_PATH=/srv/server/cache/plex-transcode
 MEDIA_PATH=/srv/server/media
 
-SEEDBOX_PATH=/srv/storage/seedbox
+STORAGE_PATH=/srv/storage
+SEEDBOX_PATH=${STORAGE_PATH}/seedbox
 TRANSMISSION_DNS=10.2.0.1
 TRANSMISSION_PEER_PORT=51413
 TRANSMISSION_TRAEFIK_HOST=transmission.home.arpa
@@ -288,8 +289,9 @@ TRANSMISSION_USER_PASSWORD_FILE=/srv/server/config/transmission/transmission_use
 TRANSMISSION_CONFIG_PATH=/srv/server/config/transmission
 ```
 
-Transmission stores partial and completed downloads under `/srv/storage/seedbox`.
-Plex uses `MEDIA_PATH` for its own library. Before deploying Transmission,
+Use `STORAGE_PATH` for the Home Server’s mounted data HDD. Transmission stores
+partial and completed downloads under `SEEDBOX_PATH`, which resolves to
+`/srv/storage/seedbox` on the Pi. Before deploying Transmission,
 [prepare the Seedbox directories](docs/seedbox-v1-technical-notes.md#prepare-the-seedbox-directories).
 
 Create a `.env` file next to `stacks/observability/docker-compose.yml` for
@@ -794,13 +796,15 @@ from Git:
 PLEX_CONFIG_PATH
 TRANSCODE_PATH
 MEDIA_PATH
-SEEDBOX_PATH
+STORAGE_PATH
 TRANSMISSION_DNS
 TRANSMISSION_CONFIG_PATH
 TRANSMISSION_USER_PASSWORD_FILE
 NGROK_INSPECT_PORT
 NGROK_DOCKER_NETWORK
 ```
+
+The media Stack derives its `SEEDBOX_PATH` from the shared `STORAGE_PATH`.
 
 Complete [Credential setup](#credential-setup) before running the deployment
 Procedure: the Stacks require Core secrets loaded from the private bootstrap file.
