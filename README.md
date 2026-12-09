@@ -286,7 +286,7 @@ TRANSMISSION_PEER_PORT=51413
 TRANSMISSION_TRAEFIK_HOST=transmission.home.arpa
 TRANSMISSION_USERNAME=
 TRANSMISSION_USER_PASSWORD_FILE=/srv/server/config/transmission/transmission_user_password.txt
-TRANSMISSION_CONFIG_PATH=/srv/server/config/transmission
+TRANSMISSION_CONFIG_PATH=/srv/server/config/transmission-v1
 ```
 
 Use `STORAGE_PATH` for the Home Server’s mounted data HDD. Transmission stores
@@ -643,12 +643,13 @@ cd stacks/entrypoint
 docker compose up -d
 ```
 
-With the [portable host guard and Transmission networks](host/portable/README.md) in place
-and the entrypoint stack running, start media on the Linux server:
+For a manual deployment, prepare the [Seedbox directories](docs/seedbox-v1-technical-notes.md#prepare-the-seedbox-directories)
+and verify the [host guard and Transmission networks](host/portable/README.md).
+With the entrypoint stack running, start media during the agreed deployment window.
 
 ```sh
 cd stacks/media
-docker compose up -d
+docker compose -f docker-compose.yml -f docker-compose.seedbox-v1.yml up -d
 ```
 
 Start the observability stack manually for local testing:

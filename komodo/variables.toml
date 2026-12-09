@@ -30,8 +30,8 @@ is_secret = false
 
 [[variable]]
 name = "TRANSMISSION_CONFIG_PATH"
-description = "Transmission config bind mount path."
-value = "/srv/server/config/transmission"
+description = "Seedbox v1 daemon configuration and torrent state."
+value = "/srv/server/config/transmission-v1"
 is_secret = false
 
 [[variable]]
