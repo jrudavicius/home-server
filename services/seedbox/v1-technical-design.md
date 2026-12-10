@@ -1,14 +1,30 @@
 # Seedbox v1 Technical Design
 
-The Seedbox PRD defines the four v1 requirements. The dedicated `seedbox` stack and browser route are tracked in #77. The Pi handover and device checks are tracked in #28. [Seedbox PRD](prd.md) · [Implementation spec](https://github.com/jrudavicius/home-server/issues/14) · [Stack and route](https://github.com/jrudavicius/home-server/issues/77)
+The Seedbox PRD defines the four v1 requirements. The dedicated `seedbox` stack and browser route are tracked in #77. Live device and privacy checks are tracked in #28. The naming changes below describe the intended v1 implementation in [#81](https://github.com/jrudavicius/home-server/issues/81); the running deployment continues to use its existing names until that work is complete. [Seedbox PRD](prd.md) · [Implementation spec](https://github.com/jrudavicius/home-server/issues/14) · [Stack and route](https://github.com/jrudavicius/home-server/issues/77)
 
 ## Service directory and deployment
 
 Use `services/seedbox/` for the Seedbox PRD, technical design, Compose and startup files, example configuration, SFTP setup, and service-specific tests and fixtures. Its README links to the shared Komodo, Traefik, landing-page, host firewall, and CI configuration. [Seedbox directory guide](README.md)
 
-Name the Komodo stack and Compose project `seedbox`. Give the coordinated deployment procedure a separate Seedbox action after the entrypoint has created the internal UI network. Plex belongs to the `media` stack. The owner can deploy or stop the Seedbox independently. Use **Seedbox** on the landing page and in owner instructions, and **Transmission** for the client and its settings. [Komodo stacks](../../komodo/stacks.toml) · [Deployment procedure](../../komodo/procedures.toml)
+Name the Komodo stack and Compose project `seedbox`. Give the coordinated deployment procedure a separate Seedbox action after the entrypoint has created the internal UI network. Plex belongs to the `media` stack. The owner can deploy or stop the Seedbox independently. Use **Seedbox** as the service name in owner-facing labels and instructions. Refer to its role as the **torrent client** throughout the Seedbox implementation and documentation. Name Transmission when identifying the selected product or details specific to it, such as its image, version, product-specific settings, and integration behavior. [Komodo stacks](../../komodo/stacks.toml) · [Deployment procedure](../../komodo/procedures.toml)
 
-At cutover, identify the host paths mounted for the daemon profile, password file and downloads. Compare the retained torrent list and a known downloaded file before and after the handover. Stop the torrent client in `media` before starting `seedbox` against those same mounts. Verify one daemon owns the state and Plex is available. If a rollback is needed, stop the new daemon before restoring the previous deployment against those mounts. [Pi deployment and acceptance](https://github.com/jrudavicius/home-server/issues/28)
+The torrent client has one writable profile owner. Provision its v1 profile, credentials, networks, and downloaded-content paths before deployment. Plex remains available independently through `media`. [Pi deployment and acceptance](https://github.com/jrudavicius/home-server/issues/28)
+
+## V1 naming
+
+Use the following role-based names in code, configuration, tests and operational documentation. No aliases, data migration, or compatibility with pre-v1 deployment names are required. Preserve the literal names required by the selected software, including its image, binaries, RPC headers and internal routes.
+
+| Purpose | V1 name or default |
+| --- | --- |
+| Owner username, supplied as a Komodo Core secret | `TORRENT_CLIENT_USERNAME` |
+| Proton DNS server and peer port | `TORRENT_CLIENT_DNS`, `TORRENT_CLIENT_PEER_PORT` |
+| Client profile path | `TORRENT_CLIENT_CONFIG_PATH`, default `/srv/server/config/torrent-client` |
+| Owner password file | `TORRENT_CLIENT_USER_PASSWORD_FILE`, default `/srv/server/secrets/torrent-client/torrent_client_user_password.txt` |
+| Compose secret and mounted secret path | `torrent_client_user_password`, `/run/secrets/torrent_client_user_password` |
+| Protected egress and internal UI networks | `seedbox_vpn`, `seedbox_ui` |
+| Additional hostname excluded by the private proxy | `ENTRYPOINT_BLOCKED_HOST`, default `transmission.home.arpa` |
+
+Keep the password file outside the writable profile directory. Pre-v1 handover is not a requirement. Keep the existing private proxy host restrictions, authenticated browser path, and lack of a directly published torrent-client port. A push to `main` can trigger deployment, so provision the new settings before a reviewed implementation is deployed.
 
 ## Selected torrent client
 
@@ -30,27 +46,27 @@ The **Seedbox** card opens the relative URL `/seedbox/` on the private Home Serv
 - On the Pi, append the iPhone’s `/32` to the Netcup peer’s `AllowedIPs` alongside the gateway and Mac entries. WireGuard then accepts packets from the iPhone through that peer, and NetworkManager’s `peer-routes=true` installs the return route. Add the iPhone’s address to the Pi’s management allowlist. [WireGuard peer routing](https://www.wireguard.com/#cryptokey-routing)
 - On the iPhone, include the Pi’s `10.77.77.2/32` in the Netcup peer’s `AllowedIPs` so browser and SFTP traffic to the Pi use the tunnel.
 
-Traefik serves the stock web interface, its assets, and its RPC requests under `/seedbox/` on the landing page’s private listener (default port 80). The browser keeps that host, port, and path prefix through sign-in, navigation, and refresh. Traefik can reach Transmission’s daemon port on the internal UI bridge. Retire the separate host port `9091`, the default `transmission.home.arpa` and any configured `TRANSMISSION_TRAEFIK_HOST`, and the old browser and RPC paths under `/transmission/`. Old entry points must neither serve the Seedbox nor redirect to it. [Current proxy routes](../../stacks/entrypoint/traefik/dynamic.yml)
+Traefik serves the stock web interface, its assets, and its RPC requests under `/seedbox/` on the landing page’s private listener (default port 80). The browser keeps that host, port, and path prefix through sign-in, navigation, and refresh. Traefik can reach the torrent client’s daemon port on the internal UI bridge. The host does not publish that port. The proxy maps `/seedbox/` to the selected client’s `/transmission/` internal route; that upstream path remains product-specific. Continue to reject the default and configured blocked hostnames and the old direct browser and RPC paths. [Current proxy routes](../../stacks/entrypoint/traefik/dynamic.yml)
 
-Transmission authenticates the owner with its configured username and mounted password secret. Torrent egress uses the `transmission_vpn` bridge, the Pi’s Proton tunnel, and Proton DNS. The host firewall blocks direct internet fallback, IPv6 is disabled for Transmission, and the UI bridge has no internet gateway. [Seedbox Compose](docker-compose.yml) · [Host VPN guard](../../host/portable/README.md)
+The torrent client authenticates the owner with its configured username and mounted password secret. Torrent egress uses the `seedbox_vpn` bridge, the Pi’s Proton tunnel, and Proton DNS. The host firewall blocks direct internet fallback, IPv6 is disabled for the torrent client, and the UI bridge has no internet gateway. [Seedbox Compose](docker-compose.yml) · [Host VPN guard](../../host/portable/README.md)
 
 ## Download directories and read-only SFTP
 
-The Home Server’s data HDD is mounted at `STORAGE_PATH`, which defaults to `/srv/storage`. The Seedbox uses `SEEDBOX_PATH=${STORAGE_PATH}/seedbox`, giving it `/srv/storage/seedbox` on the Pi. Transmission mounts that directory at `/downloads` and its `watch` subdirectory at `/watch`. [Compose mounts](docker-compose.yml)
+The Home Server’s data HDD is mounted at `STORAGE_PATH`, which defaults to `/srv/storage`. The Seedbox uses `SEEDBOX_PATH=${STORAGE_PATH}/seedbox`, giving it `/srv/storage/seedbox` on the Pi. The torrent client mounts that directory at `/downloads` and its `watch` subdirectory at `/watch`. [Compose mounts](docker-compose.yml)
 
-| Use | Path in Transmission | Default path on the Pi |
+| Use | Path in torrent client | Default path on the Pi |
 | --- | --- | --- |
 | Partial downloads | `/downloads/incomplete` | `/srv/storage/seedbox/incomplete` |
 | Completed downloads, seeding, and copying | `/downloads/complete` | `/srv/storage/seedbox/complete` |
 | Watched torrent files | `/watch` | `/srv/storage/seedbox/watch` |
 
-The startup script creates missing download directories for the daemon’s UID and GID (both `1000`). Existing directories must already allow that identity to write. Each start sets the session’s incomplete and completed paths and disables the ratio and idle-time stopping limits. New torrents inherit both limits. Transmission moves finished content to the completed directory and seeds the original there. [Transmission file locations and seeding settings](https://github.com/transmission/transmission/blob/4.1.4/docs/Editing-Configuration-Files.md)
+The startup script creates missing download directories for the daemon’s UID and GID (both `1000`). Existing directories must already allow that identity to write. Each start sets the session’s incomplete and completed paths and disables the ratio and idle-time stopping limits. New torrents inherit both limits. The torrent client moves finished content to the completed directory and seeds the original there. [Transmission file locations and seeding settings](https://github.com/transmission/transmission/blob/4.1.4/docs/Editing-Configuration-Files.md)
 
-Use a dedicated account on the Pi’s SSH service. Give the Mac and iPhone one SFTP key each and authorize both public keys on that account. Require public-key authentication, restrict the account to `internal-sftp -R`, and set `DisableForwarding yes` for this account. In a root-owned chroot, expose only `/srv/storage/seedbox/complete` through a read-only bind mount. The owner can copy a completed file while Transmission continues seeding the same original through its writable download directory. [OpenSSH account restrictions](https://man.openbsd.org/sshd_config#ForceCommand) · [Read-only SFTP](https://man.openbsd.org/sftp-server#R) · [Pi SFTP setup](sftp/README.md)
+Use a dedicated account on the Pi’s SSH service. Give the Mac and iPhone one SFTP key each and authorize both public keys on that account. Require public-key authentication, restrict the account to `internal-sftp -R`, and set `DisableForwarding yes` for this account. In a root-owned chroot, expose only `/srv/storage/seedbox/complete` through a read-only bind mount. The owner can copy a completed file while the torrent client continues seeding the same original through its writable download directory. [OpenSSH account restrictions](https://man.openbsd.org/sshd_config#ForceCommand) · [Read-only SFTP](https://man.openbsd.org/sftp-server#R) · [Pi SFTP setup](sftp/README.md)
 
 ### Prepare the Seedbox directories
 
-For a new installation, prepare the HDD before deploying the daemon. For the running Pi, verify the same mounted filesystem and directories before the stack handover. Schedule the implementation merge for the deployment window because a push to `main` can start Komodo’s deployment immediately. The commands verify the mounted filesystem and create missing Seedbox directories for Transmission’s UID/GID 1000. Existing directories retain their ownership and permissions. [Deployment procedure](../../README.md#coordinated-deployments)
+Prepare the HDD before deploying the daemon and verify the mounted filesystem and directories. Schedule the implementation merge for the deployment window because a push to `main` can start Komodo’s deployment immediately. The commands verify the mounted filesystem and create missing Seedbox directories for the torrent client’s UID/GID 1000. Existing directories retain their ownership and permissions. [Deployment procedure](../../README.md#coordinated-deployments)
 
 ```sh
 STORAGE_PATH=${STORAGE_PATH:-/srv/storage}
@@ -85,9 +101,7 @@ sudo sh -ec '
 ' sh "$STORAGE_PATH" "$SEEDBOX_PATH"
 ```
 
-On a new installation, create an empty directory at `TRANSMISSION_CONFIG_PATH` for the initial profile. Compose requires that directory to exist. For the v1 stack handover, reuse the running daemon’s populated configuration directory (default `/srv/server/config/transmission-v1`) and its existing password file (default `/srv/server/config/transmission/transmission_user_password.txt`).
-
-Compose requires the Seedbox root and its watch directory to exist. For an existing installation, check the old download and watch directories for files to retain before switching mounts. Torrents keep their individual download locations. If one points at the previous path, set the torrent’s location in Transmission to its existing files under `/downloads` before resuming.
+Create an empty directory at `TORRENT_CLIENT_CONFIG_PATH` for the initial profile and a separate password file at `TORRENT_CLIENT_USER_PASSWORD_FILE`. Compose requires the profile, Seedbox root and watch directories to exist. Set the username in the private bootstrap configuration and keep the password file outside the checkout with restricted access.
 
 ## CI coverage and Home Server acceptance
 
@@ -95,7 +109,7 @@ CI checks the protected bridge, UI isolation, Proton DNS, disabled IPv6 and the 
 
 | PRD scenario | CI checks for issue #14 | Acceptance on the upgraded Home Server |
 | --- | --- | --- |
-| AC-ACCESS-01 | Follow the Seedbox card through Traefik. Verify the stock UI loads its assets, signs in, refreshes the list, and sends RPC requests under `/seedbox/`. Deny an anonymous list request and check the retired entry points cannot serve or redirect to the Seedbox. | On the Mac and iPhone, follow the card at home with Netcup disconnected. Check the URL, sign in, and refresh the list. Repeat from away over Netcup. Disconnect while signed in and verify that both the sign-in page and a fresh list request are unreachable. Record the results for the new URL in #28. |
+| AC-ACCESS-01 | Follow the Seedbox card through Traefik. Verify the stock UI loads its assets, signs in, refreshes the list, and sends RPC requests under `/seedbox/`. Deny an anonymous list request, verify that the torrent client has no host-published port, and check the blocked hostnames and direct paths. | On the Mac and iPhone, follow the card at home with Netcup disconnected. Check the URL, sign in, and refresh the list. Repeat from away over Netcup. Disconnect while signed in and verify that both the sign-in page and a fresh list request are unreachable. Record the results in #28. |
 | AC-ADD-01 | Submit the generated `.torrent` to the isolated daemon and verify it appears in the list. | Upload a seeded torrent file from the owner’s chosen tracker and confirm that tracker accepts an announce. In the default per-torrent view, read size, native torrent ratio, status, and other available details. Observe the transition from downloading to seeding and compare the ratio with the daemon in both phases as described below. |
 | AC-FILE-01 | Verify that a new torrent inherits disabled ratio and idle-time stopping limits. Test the file account’s effective SSH configuration and access using the SFTP checks below. | Add a torrent with normal defaults and verify that neither stopping limit applies. Once complete, copy the same file to the Mac at home and the iPhone from away over Netcup. Match both checksums to the original and confirm seeding continues. Verify the deployed SFTP restrictions on both access paths as described below. Stop the torrent manually and confirm seeding stops. |
 | AC-PRIV-01 | Keep the Compose network checks and run the [existing isolated firewall test](../../host/portable/test_network.py) in its temporary Linux network namespaces. | During a protected transfer, verify peer, tracker, and torrent DNS traffic on Proton. Observe the ordinary uplink continuously from before startup with Proton unavailable until protection returns. Repeat, beginning observation before interrupting Proton during an active transfer. In each outage, trigger and confirm a peer connection attempt, a tracker request, and a fresh, uncached torrent-related DNS lookup. Any direct torrent traffic on the ordinary uplink fails the check. Verify the transfer uses Proton after recovery. |
@@ -112,4 +126,4 @@ For AC-ADD-01, identify the owner’s chosen tracker in the torrent’s tracker 
 
 For one selected torrent with a nonzero selected download size, the 4.1.4 inspector and daemon calculate the native ratio as bytes uploaded divided by that size. During a partial download, this can differ from bytes uploaded divided by bytes downloaded so far. Compare the displayed ratio with the daemon’s at the displayed precision. A matching zero passes for the owner’s tracker sample. On that transfer or a separate one, have a controlled peer request enough pieces during a partial download to produce a visible nonzero ratio. Compare the inspector and daemon values then and again while seeding. [4.1.4 inspector](https://github.com/transmission/transmission/blob/4.1.4/web/src/inspector.js#L346-L364) · [4.1.4 daemon definition](https://github.com/transmission/transmission/blob/4.1.4/libtransmission/transmission.h#L1569-L1574)
 
-The earlier portable Pi migration verified an authenticated Transmission request and observed direct internet and DNS traffic blocked during a VPN outage. The Mac and iPhone subsequently passed browser access on the old route. Repeat AC-ACCESS-01 on `/seedbox/` after the cutover. [Migration results](../../docs/portable-pi-migration.md) · [Device results on the old route](https://github.com/jrudavicius/home-server/issues/28#issuecomment-7542913319) · [Live acceptance](https://github.com/jrudavicius/home-server/issues/28)
+The earlier live acceptance records remain evidence for the then-deployed configuration. Verify the v1 naming implementation and its protected traffic on the Home Server after deployment. [Live acceptance](https://github.com/jrudavicius/home-server/issues/28)

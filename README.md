@@ -141,7 +141,7 @@ before starting the root stack. Every value must be nonempty and single-line.
 | --- | --- | --- |
 | `GRAFANA_ADMIN_USER` | Grafana administrator username. | `observability` |
 | `GRAFANA_ADMIN_PASSWORD` | Grafana administrator password. | `observability` |
-| `TRANSMISSION_USERNAME` | Seedbox owner’s Transmission username. | `seedbox` |
+| `TRANSMISSION_USERNAME` | Seedbox owner’s torrent client username. | `seedbox` |
 
 Keep `NGROK_AUTHTOKEN` if retaining the ngrok rollback option. It is optional for
 the root stack and required only when starting `public-access`.
@@ -176,16 +176,16 @@ volume and its backups. See
 
 #### Server-side secret files
 
-Create the Transmission password file on the Docker host before deploying
+Create the torrent client password file on the Docker host before deploying
 `seedbox`. Its path is non-secret and is declared in `komodo/variables.toml`.
 
 | Path variable | Default server path | File contents |
 | --- | --- | --- |
-| `TRANSMISSION_USER_PASSWORD_FILE` | `/srv/server/config/transmission/transmission_user_password.txt` | Only the Transmission password, without a trailing newline. |
+| `TRANSMISSION_USER_PASSWORD_FILE` | `/srv/server/config/transmission/transmission_user_password.txt` | Only the torrent client password, without a trailing newline. |
 
 Keep this file outside the checkout. Restrict it to the deployment account
 and the container user/root that reads it; use mode `600` where that ownership
-allows it. Compose mounts it as a secret. The Transmission password belongs
+allows it. Compose mounts it as a secret. The torrent client password belongs
 in its file, not in a Komodo password variable. WireGuard credentials stay in
 root-only NetworkManager profiles on the Pi. The Seedbox uses the host’s Proton tunnel.
 
@@ -214,7 +214,7 @@ If editable variables with the same names already exist in Komodo's UI, they
 override Core secrets. After the root stack starts successfully, remove those
 duplicate UI variables so the bootstrap file becomes the source of truth,
 then sync and redeploy the affected Stacks. Resource Sync has deletion disabled
-and will not remove these duplicates for you. Keep the server-side Transmission
+and will not remove these duplicates for you. Keep the server-side torrent client
 password file in place.
 
 Moving settings does not rotate credentials or rename existing accounts.
@@ -237,7 +237,7 @@ chmod 600 .env
 The `-n` option preserves an existing file. A local `.env` is used by manual
 Compose commands; Komodo uses the Core secrets loaded by the root stack. Git
 ignores runtime `.env` variants, `*.env` files, local `secrets/` and `.secrets/`
-directories, and the default Transmission password filename. The committed
+directories, and the default torrent client password filename. The committed
 `bootstrap.env.example` and stack `.env.example` templates remain available
 with empty credential fields.
 
@@ -792,15 +792,15 @@ The entrypoint stack creates the internal
 
 The optional `PLEX_CLAIM` setup is also described under Credential setup.
 
-Transmission uses a normal Docker bridge, so its traffic traverses the Pi's
+The torrent client uses a normal Docker bridge, so its traffic traverses the Pi's
 forwarding firewall on either home's subnet. The firewall permits internet
 egress only through `wg-proton`, including when the tunnel's routes disappear.
 IPv6 is disabled in the container and external IPv6 is blocked by the host
 guard; DNS uses Proton's tunnel resolver.
 
-Transmission also joins the internal `transmission_ui` bridge, where Traefik
+The torrent client also joins the internal `transmission_ui` bridge, where Traefik
 connects to `seedbox-torrent-client:9091`. The browser uses `/seedbox/` on
-the private landing-page listener. Transmission
+the private landing-page listener. The torrent client
 never joins the ordinary `portainer_network`. The Pi, Plex, ngrok, Komodo, and
 other Pi services also use Proton. If Proton fails, their internet access stops
 while local access and the separate `wg-netcup` management tunnel remain
@@ -808,7 +808,7 @@ available. The MikroTik's [whole-home policy](router/README.md) remains in place
 for other devices at that home.
 
 Proton inbound port allocation and NAT-PMP renewal are not configured here.
-Transmission can initiate outgoing connections. Do not forward its peer port
+The torrent client can initiate outgoing connections. Do not forward its peer port
 from the home WAN; see the router guide for details.
 
 Stop the Komodo `management` bootstrap stack:
@@ -843,7 +843,7 @@ Private application access continues through the stable VPN address `10.77.77.2`
   Compose projects.
 - Komodo keys and MongoDB data are stored in Docker-managed volumes.
 - Loki, Grafana, and Alloy data are stored in Docker-managed volumes.
-- Transmission uses a dedicated bridge covered by the host VPN guard and
+- The torrent client uses a dedicated bridge covered by the host VPN guard and
   an internal bridge for Traefik; there is no VPN container.
 - Bootstrap settings come from `/srv/komodo/bootstrap.env`; managed application
   settings come from Komodo. Manual application deployments use stack `.env`

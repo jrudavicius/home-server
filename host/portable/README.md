@@ -80,7 +80,7 @@ SSH session and arrange a timed rollback before activating the guard or routes.
 5. Activate `home-server-netcup`, verify its handshake and private SSH, then
    add `10.77.77.2/32` to both the Mac profile and active peer routes. Confirm
    service access from the Mac before retiring any prior access path.
-6. Stop Transmission. Install the guard, dispatcher, unit and dependency files
+6. Stop the torrent client. Install the guard, dispatcher, unit and dependency files
    listed above. Keep the default `nftables.service` disabled if its configuration
    flushes the whole ruleset. Reload systemd, validate the unit, start
    `home-server-network.service`, then activate `home-server-proton` immediately.
@@ -90,7 +90,7 @@ SSH session and arrange a timed rollback before activating the guard or routes.
    container. A WireGuard handshake alone is insufficient. Test forced physical
    egress, DNS and IPv6 denial, and repeat while Proton is down with an automatic
    restoration timer. Private Netcup SSH must remain usable throughout.
-8. Once the guard and tunnel pass, create the protected Transmission bridge:
+8. Once the guard and tunnel pass, create the protected torrent client bridge:
 
    ```sh
    docker network create --driver bridge --ipv6=false transmission_vpn
@@ -147,7 +147,7 @@ requires a narrow Pi-to-Netcup UDP exception, backed up and tested separately.
 
 ## Rollback
 
-Stop Transmission and pause deployment triggers first. Restore only the matched
+Stop the torrent client and pause deployment triggers first. Restore only the matched
 files and settings from the preservation checkpoint; keep current media and
 application volumes. Remove the new systemd dependency drop-ins and dispatcher
 before stopping the guard unit, then reload systemd. Disable the Proton profile,
