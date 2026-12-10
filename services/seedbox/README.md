@@ -20,7 +20,10 @@ Use the deployment window in [#28](https://github.com/jrudavicius/home-server/is
 
    ```sh
    docker inspect --format '{{range .Mounts}}{{println .Destination .Source}}{{end}}' media-torrent-client
+   PREVIOUS_MEDIA_PROJECT=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' media-torrent-client)
    ```
+
+   Save `PREVIOUS_MEDIA_PROJECT` with the rollback environment. A manual deployment can use a custom project name and still create `media-torrent-client`.
 
 3. Stop Transmission cleanly, then remove its old container. This releases the profile and prevents a later container restart from reclaiming it. Use the recorded mount paths for the entire handover. Keep Plex running.
 
@@ -39,7 +42,7 @@ Use the deployment window in [#28](https://github.com/jrudavicius/home-server/is
 2. From the saved revision and environments, restore the previous entrypoint stack. In the previous `stacks/media/` directory, start only the old client with the saved private environment and project name:
 
    ```sh
-   docker compose --env-file "$PREVIOUS_MEDIA_ENV" -p media \
+   docker compose --env-file "$PREVIOUS_MEDIA_ENV" -p "${PREVIOUS_MEDIA_PROJECT:?Use the recorded media project}" \
      -f docker-compose.yml -f docker-compose.seedbox-v1.yml up -d --no-deps torrent-client
    ```
 

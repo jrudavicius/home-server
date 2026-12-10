@@ -220,7 +220,7 @@ def main():
     parser.add_argument("previous_media", type=Path, help="Pre-cutover stacks/media directory from PR #78")
     previous = parser.parse_args().previous_media.resolve()
     project = "seedbox-access-" + uuid.uuid4().hex[:12]
-    old_project = project + "-media"
+    old_project = project + "-custom"
     secret = FIXTURES / "seedbox-access-password.txt"
     password = secret.read_text()
     env = {key: value for key, value in os.environ.items()
@@ -245,13 +245,19 @@ def main():
     env["SEEDBOX_BACKEND_ALIAS"] = service["container_name"]
     old = compose(previous, old_project, ["docker-compose.yml", "docker-compose.seedbox-v1.yml"])
     overlay = ["-f", str(FIXTURES / "seedbox-access.yml")]
-    old += [*overlay, "-f", str(FIXTURES / "legacy-plex.yml")]
+    old += [*overlay, "-f", str(FIXTURES / "legacy-media.yml")]
     new += overlay
 
     def check_handover(expected_status):
-        command = [*shlex.split(stack["pre_deploy"]["command"]), old_project]
-        result = subprocess.run(command, cwd=stack_directory, env=env)
-        assert result.returncode == expected_status, (command, result.returncode, expected_status)
+        hook = shlex.split(stack["pre_deploy"]["command"])
+        # Match by project/service alone, then by fixed name alone (custom -p).
+        for legacy_project, legacy_name in (
+            (old_project, project + "-unused"),
+            (project + "-media", project + "-media-torrent-client"),
+        ):
+            command = [*hook, legacy_project, legacy_name]
+            result = subprocess.run(command, cwd=stack_directory, env=env)
+            assert result.returncode == expected_status, (command, result.returncode, expected_status)
 
     def owners():
         return run("docker", "ps", "--filter", f"volume={project}-profile",

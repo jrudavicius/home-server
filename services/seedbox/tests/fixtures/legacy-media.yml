@@ -1,5 +1,7 @@
-# Keep the previous media project's real Plex running throughout the handover.
 services:
+  torrent-client:
+    # Keep the fixed legacy name independent of the test's Compose -p value.
+    container_name: ${SEEDBOX_TEST_ID}-media-torrent-client
   streaming-server:
     container_name: !reset null
     ports: !override ["127.0.0.1::32400"]
