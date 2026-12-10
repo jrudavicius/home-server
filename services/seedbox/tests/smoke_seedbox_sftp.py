@@ -9,7 +9,7 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG = ROOT / "host/seedbox-sftp"
+CONFIG = ROOT / "sftp"
 FIXTURE = ROOT / "tests/fixtures/seedbox-sftp"
 
 

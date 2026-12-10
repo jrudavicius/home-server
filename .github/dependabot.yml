@@ -10,6 +10,7 @@ updates:
     directories:
       - "/"
       - "/stacks/*"
+      - "/services/seedbox"
       - "/tests/fixtures/openbao-monitor"
     schedule:
       interval: weekly

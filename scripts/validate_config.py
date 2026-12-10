@@ -91,7 +91,8 @@ def main():
     # active root management stack no longer requires an ngrok account.
     env['NGROK_AUTHTOKEN'] = 'validation-only-ngrok-token'
     configs = {}
-    files = [ROOT / 'docker-compose.yml', *sorted((ROOT / 'stacks').glob('*/docker-compose.yml'))]
+    files = [ROOT / 'docker-compose.yml', *sorted(ROOT.glob('stacks/*/docker-compose.yml')),
+             *sorted(ROOT.glob('services/*/docker-compose.yml'))]
     for path in files:
         example = ROOT / 'bootstrap.env.example' if path.parent == ROOT else path.parent / '.env.example'
         command = ['docker', 'compose', '--profile', '*', '--env-file', str(repository_file(example)), '-f', str(path)]

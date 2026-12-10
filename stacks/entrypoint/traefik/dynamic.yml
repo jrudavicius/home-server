@@ -34,25 +34,31 @@ http:
       priority: 20
       service: log-dashboard
 
-    torrent-client:
-      rule: 'Host(`{{ env "TRANSMISSION_TRAEFIK_HOST" | default "transmission.home.arpa" }}`)'
+    seedbox:
+      rule: 'PathPrefix(`/seedbox/`) && !Host(`transmission.home.arpa`) && !Host(`{{ env "TRANSMISSION_TRAEFIK_HOST" | default "transmission.home.arpa" }}`)'
       entryPoints:
         - web
-      priority: 20
-      service: torrent-client
-
-    torrent-client-direct:
-      rule: 'PathPrefix(`/`)'
-      entryPoints:
-        - torrent-client
-      service: torrent-client
+      priority: 10
+      middlewares: [seedbox-web, seedbox-path]
+      service: seedbox
 
     landing-page:
-      rule: 'PathPrefix(`/`)'
+      rule: 'PathPrefix(`/`) && !Host(`transmission.home.arpa`) && !Host(`{{ env "TRANSMISSION_TRAEFIK_HOST" | default "transmission.home.arpa" }}`)'
       entryPoints:
         - web
       priority: 1
       service: landing-page
+
+  middlewares:
+    # The stock client resolves assets from web/ and its RPC endpoint at ../rpc.
+    seedbox-web:
+      redirectRegex:
+        regex: '^(https?://[^/]+/seedbox/)(web)?(\?.*)?$'
+        replacement: '${1}web/${3}'
+    seedbox-path:
+      replacePathRegex:
+        regex: '^/seedbox/'
+        replacement: '/transmission/'
 
   services:
     control-plane:
@@ -70,10 +76,10 @@ http:
         servers:
           - url: "http://observability-log-dashboard:3000"
 
-    torrent-client:
+    seedbox:
       loadBalancer:
         servers:
-          - url: "http://media-torrent-client:9091"
+          - url: "http://seedbox-torrent-client:9091"
 
     landing-page:
       loadBalancer:

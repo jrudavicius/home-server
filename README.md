@@ -1,8 +1,8 @@
 # Raspberry Pi Server Entry Point
 
 This project is the deployment entry point for a Raspberry Pi based server.
-The root `docker-compose.yml` bootstraps Komodo. Application stacks live under
-`stacks/` so Komodo can manage them after the server is connected.
+The root `docker-compose.yml` bootstraps Komodo. Komodo manages application stacks in
+`stacks/` and the [Seedbox service directory](services/seedbox/README.md).
 
 ## Purpose
 
@@ -17,6 +17,7 @@ The Raspberry Pi is used as a lightweight home/server entry point for:
   stack.
 - Receiving GitHub webhooks through the Netcup HTTPS gateway while keeping application access private.
 - Hosting Plex Media Server through the `media` stack.
+- Running the Seedbox in its own `seedbox` stack.
 - Routing the portable Pi and its containers through Proton, with a host kill switch and separate private Netcup management tunnel.
 
 The portable-Pi setup is described in [Host networking](host/portable/README.md).
@@ -45,7 +46,7 @@ root bootstrap stack.
 | `observability` | `log-store` | `observability-log-store` | Loki log storage and query API. |
 | `observability` | `log-collector` | `observability-log-collector` | Alloy Docker log collector. |
 | `media` | `streaming-server` | `media-streaming-server` | Plex Media Server. |
-| `media` | `torrent-client` | `media-torrent-client` | Transmission torrent client. [Seedbox service guide](services/seedbox/README.md) |
+| `seedbox` | `torrent-client` | `seedbox-torrent-client` | Transmission torrent client. [Seedbox service guide](services/seedbox/README.md) |
 | `openbao` | `server` | `openbao-server` | Private HTTPS secrets service with persistent Raft storage. |
 | `openbao-backup` | `agent`, `snapshot` | `openbao-backup-agent` and a one-off job | Certificate-authenticated OpenBao Agent and scheduled Raft backups. |
 | `public-access` | `tunnel` | `public-access-tunnel` | Stopped ngrok rollback option; excluded from routine deployments. |
@@ -61,7 +62,7 @@ variables, and public hostnames keep their existing names.
 - Docker Engine.
 - Docker Compose 2.33.1 or newer.
 - A Linux host with NetworkManager, WireGuard tools, nftables, and Python 3.
-- The [portable host VPN guard](host/portable/README.md), installed and tested before deploying media. Docker Desktop can validate Compose but cannot exercise this Linux host firewall.
+- The [portable host VPN guard](host/portable/README.md), installed and tested before deploying the Seedbox. Docker Desktop can validate Compose but cannot exercise this Linux host firewall.
 - Persistent directories for configuration, media, backups, and transcode data.
 - A private bootstrap environment file, for example `/srv/komodo/bootstrap.env`.
 - Komodo variables and server-side secret files described below.
@@ -140,7 +141,7 @@ before starting the root stack. Every value must be nonempty and single-line.
 | --- | --- | --- |
 | `GRAFANA_ADMIN_USER` | Grafana administrator username. | `observability` |
 | `GRAFANA_ADMIN_PASSWORD` | Grafana administrator password. | `observability` |
-| `TRANSMISSION_USERNAME` | Transmission web UI username. | `media` |
+| `TRANSMISSION_USERNAME` | Seedbox owner’s Transmission username. | `seedbox` |
 
 Keep `NGROK_AUTHTOKEN` if retaining the ngrok rollback option. It is optional for
 the root stack and required only when starting `public-access`.
@@ -176,7 +177,7 @@ volume and its backups. See
 #### Server-side secret files
 
 Create the Transmission password file on the Docker host before deploying
-`media`. Its path is non-secret and is declared in `komodo/variables.toml`.
+`seedbox`. Its path is non-secret and is declared in `komodo/variables.toml`.
 
 | Path variable | Default server path | File contents |
 | --- | --- | --- |
@@ -186,7 +187,7 @@ Keep this file outside the checkout. Restrict it to the deployment account
 and the container user/root that reads it; use mode `600` where that ownership
 allows it. Compose mounts it as a secret. The Transmission password belongs
 in its file, not in a Komodo password variable. WireGuard credentials stay in
-root-only NetworkManager profiles on the Pi; the media stack does not need a VPN key file.
+root-only NetworkManager profiles on the Pi. The Seedbox uses the host’s Proton tunnel.
 
 `PLEX_CLAIM` is optional. For first-time setup, set it in
 `/srv/komodo/bootstrap.env`, rerun the root `up -d` command, and deploy `media`.
@@ -254,45 +255,22 @@ ENTRYPOINT_KOMODO_URL=
 ENTRYPOINT_PLEX_URL=
 ENTRYPOINT_GRAFANA_URL=
 ENTRYPOINT_TRAEFIK_URL=
-ENTRYPOINT_NGROK_URL=
-ENTRYPOINT_TRANSMISSION_URL=
 
 GRAFANA_PORT=3000
 GRAFANA_TRAEFIK_HOST=grafana.home.arpa
 KOMODO_PORT=9120
 KOMODO_TRAEFIK_HOST=komodo.home.arpa
-NGROK_INSPECT_PORT=4040
 PLEX_PORT=32400
 PLEX_TRAEFIK_HOST=plex.home.arpa
-TRANSMISSION_WEB_PORT=9091
 TRANSMISSION_TRAEFIK_HOST=transmission.home.arpa
 ```
 
-Create a `.env` file next to `stacks/media/docker-compose.yml` for local manual
-testing of the media stack:
+Keep the previous value of `TRANSMISSION_TRAEFIK_HOST` so Traefik rejects the former Seedbox hostname.
 
-```env
-PLEX_PORT=32400
-PLEX_TRAEFIK_HOST=plex.home.arpa
-PLEX_CLAIM=
-PLEX_CONFIG_PATH=/srv/server/config/plex
-TRANSCODE_PATH=/srv/server/cache/plex-transcode
-MEDIA_PATH=/srv/server/media
-
-STORAGE_PATH=/srv/storage
-SEEDBOX_PATH=${STORAGE_PATH}/seedbox
-TRANSMISSION_DNS=10.2.0.1
-TRANSMISSION_PEER_PORT=51413
-TRANSMISSION_TRAEFIK_HOST=transmission.home.arpa
-TRANSMISSION_USERNAME=
-TRANSMISSION_USER_PASSWORD_FILE=/srv/server/config/transmission/transmission_user_password.txt
-TRANSMISSION_CONFIG_PATH=/srv/server/config/transmission-v1
-```
-
-Use `STORAGE_PATH` for the Home Server’s mounted data HDD. Transmission stores
-partial and completed downloads under `SEEDBOX_PATH`, which resolves to
-`/srv/storage/seedbox` on the Pi. Before deploying Transmission,
-[prepare the Seedbox directories](services/seedbox/v1-technical-design.md#prepare-the-seedbox-directories).
+For manual Plex deployments, copy [the media environment](stacks/media/.env.example) to
+`stacks/media/.env`. For the Seedbox, copy [its example environment](services/seedbox/.env.example)
+to `services/seedbox/.env`. Its `SEEDBOX_PATH` defaults to `/srv/storage/seedbox`.
+Prepare the data disk and use the handover procedure for a running client. [Seedbox service guide](services/seedbox/README.md)
 
 Create a `.env` file next to `stacks/observability/docker-compose.yml` for
 local manual testing of the observability stack:
@@ -322,12 +300,12 @@ NGROK_DOCKER_NETWORK=portainer_network
 ```
 
 Traefik listens on `TRAEFIK_HTTP_PORT`. The landing page links to services using
-the current browser hostname and each service's exposed port, so it works before
-local DNS is configured.
+the current browser hostname. **Seedbox** uses `/seedbox/` on the same port.
+The other cards use each service’s configured port or URL.
 
 Traefik also supports hostname routes. Point the hostnames in
-`TRAEFIK_DASHBOARD_HOST`, `KOMODO_TRAEFIK_HOST`, `GRAFANA_TRAEFIK_HOST`,
-`PLEX_TRAEFIK_HOST`, and `TRANSMISSION_TRAEFIK_HOST` at the Raspberry Pi using
+`TRAEFIK_DASHBOARD_HOST`, `KOMODO_TRAEFIK_HOST`, `GRAFANA_TRAEFIK_HOST`
+and `PLEX_TRAEFIK_HOST` at the Raspberry Pi using
 your router DNS, Pi-hole, AdGuard Home, or local hosts files when you want clean
 local domains.
 
@@ -335,14 +313,8 @@ Set `KOMODO_HOST` to the private URL you use for Komodo. Before local DNS exists
 use the direct server address, such as `http://192.168.1.50:9120`. After DNS is
 configured, the default Traefik hostname would be `http://komodo.home.arpa`.
 
-Set `ENTRYPOINT_KOMODO_URL`, `ENTRYPOINT_PLEX_URL`, `ENTRYPOINT_GRAFANA_URL`,
-`ENTRYPOINT_TRAEFIK_URL`, `ENTRYPOINT_NGROK_URL`, and
-`ENTRYPOINT_TRANSMISSION_URL` only when you want fully custom URLs.
-
-The Tunnel card opens the server's local inspection UI on `NGROK_INSPECT_PORT`
-(4040 by default). For manual deployments, set this port to the same value in
-the `entrypoint` and `public-access` stacks. Komodo uses the shared
-`NGROK_INSPECT_PORT` variable for both stacks.
+Set `ENTRYPOINT_KOMODO_URL`, `ENTRYPOINT_PLEX_URL`, `ENTRYPOINT_GRAFANA_URL` or
+`ENTRYPOINT_TRAEFIK_URL` to supply a custom URL for the corresponding card.
 
 The observability stack stores Loki, Grafana, and Alloy data in Docker-managed
 volumes. Loki keeps container logs for 168 hours by default. Increase
@@ -643,13 +615,14 @@ cd stacks/entrypoint
 docker compose up -d
 ```
 
-For a manual deployment, prepare the [Seedbox directories](services/seedbox/v1-technical-design.md#prepare-the-seedbox-directories)
-and verify the [host guard and Transmission networks](host/portable/README.md).
-With the entrypoint stack running, start media during the agreed deployment window.
+Manage Plex separately with `docker compose up -d` from `stacks/media/`.
+For a manual Seedbox deployment, start entrypoint and verify the host guard,
+disk and mounts. Follow the [handover steps](services/seedbox/README.md#cut-over-from-media)
+before attaching an existing profile.
 
 ```sh
-cd stacks/media
-docker compose -f docker-compose.yml -f docker-compose.seedbox-v1.yml up -d
+cd services/seedbox
+sh check-handover.sh && docker compose up -d
 ```
 
 Start the observability stack manually for local testing:
@@ -678,7 +651,7 @@ For Komodo, sync the full `komodo/` directory, including `repos.toml`,
 `servers.toml`, and `alerters.toml`.
 First run root `up -d` from the updated Pi checkout so the new optional Core
 secrets exist, even when empty. The sync creates the `home-server` Repo, Stacks
-named `entrypoint`, `observability`, `media`, `public-access`, `openbao`, and
+named `entrypoint`, `observability`, `media`, `seedbox`, `public-access`, `openbao`, and
 `openbao-backup` on the
 `home-server` server, the `home-server-deploy` Procedure, and the scheduled
 `Backup Core Database` and `Backup OpenBao` Procedures. It also reconciles health settings on the
@@ -693,6 +666,7 @@ Branch (configured on the Repo): main
 Entrypoint run directory: stacks/entrypoint
 Observability run directory: stacks/observability
 Media run directory: stacks/media
+Seedbox run directory: services/seedbox
 Public access run directory: stacks/public-access
 OpenBao run directory: stacks/openbao
 OpenBao backup run directory: stacks/openbao-backup
@@ -701,8 +675,8 @@ Compose file: docker-compose.yml
 
 Resource Sync updates definitions only (`deploy = false` on every Stack).
 The `home-server-deploy` Procedure owns deployment ordering: it syncs the
-definitions, then checks and deploys `entrypoint`, `observability`, `media`,
-`openbao` and `openbao-backup` in sequence. This creates the `transmission_ui` network before media needs it.
+definitions, then checks and deploys `entrypoint`, `observability`, `media`, `seedbox`,
+`openbao` and `openbao-backup` in sequence. Entrypoint creates the internal `transmission_ui` network before the Seedbox starts.
 Gateway HTTPS runs separately; the retained `public-access` Stack stays stopped.
 
 The Repo resource in `komodo/repos.toml` is required for Stack deployments.
@@ -736,11 +710,11 @@ later Stacks from being deployed. Each Stack stage uses `DeployStackIfChanged`,
 which refreshes the tracked files before checking for changes. A new Stack is
 deployed on its first run.
 
-The entrypoint, observability, media and public-access Stacks track their Compose and service files,
+The entrypoint, observability, media, seedbox and public-access Stacks track their Compose and service files,
 plus `komodo/stacks.toml`, `komodo/variables.toml`, and `komodo/repos.toml`.
 Those shared TOML files require a redeploy because Komodo's file comparison
 does not detect changes to Stack environment settings or global variables by
-themselves. Consequently, editing any of those shared files deploys the three
+themselves. Consequently, editing any of those shared files deploys the four
 active application Stacks in order; an ordinary service-file edit affects only
 its Stack, and a README-only edit does not deploy anything. Existing service restart requirements
 still apply to tracked service configuration files. Each OpenBao Stack tracks its own resource file
@@ -756,9 +730,9 @@ For first setup or migration from the individual webhooks:
    resource, including the Sync that is currently running.
 3. Refresh and manually run `home-server-resources` for the full `komodo/`
    directory. Confirm that `home-server-deploy` exists and that the Repo and all
-   six Stacks have webhooks disabled. This sync does not deploy the Stacks.
-4. Run `home-server-deploy` once from Komodo and verify the sync and five Stack stages succeed.
-   Complete credential setup, create the media directories/networks, and
+   seven Stacks have webhooks disabled. This sync does not deploy the Stacks.
+4. Run `home-server-deploy` once from Komodo and verify the sync and six Stack stages succeed.
+   Complete credential setup, prepare the media and Seedbox directories and networks, and
    [prepare the OpenBao host](docs/openbao.md#prepare-the-pi) before this run. Set up the [gateway receiver](host/netcup-webhook/README.md)
    separately; this Procedure does not start ngrok.
 5. Set `KOMODO_WEBHOOK_BASE_URL` to the public HTTPS endpoint, then configure
@@ -789,8 +763,8 @@ an unchanged Stack when recovering stopped services. For image upgrades, update
 the committed tag and digest as described in [Image versions and updates](#image-versions-and-updates).
 
 Keep `stacks/entrypoint/.env`, `stacks/observability/.env`,
-`stacks/media/.env`, and `stacks/public-access/.env` out of Git. The non-secret
-media and ngrok variables are declared in `komodo/variables.toml` and are synced
+`stacks/media/.env`, `services/seedbox/.env`, and `stacks/public-access/.env` out of Git. The non-secret
+media, Seedbox and ngrok variables are declared in `komodo/variables.toml` and are synced
 from Git:
 
 ```text
@@ -805,16 +779,16 @@ NGROK_INSPECT_PORT
 NGROK_DOCKER_NETWORK
 ```
 
-The media Stack derives its `SEEDBOX_PATH` from the shared `STORAGE_PATH`.
+The Seedbox stack derives its `SEEDBOX_PATH` from the shared `STORAGE_PATH`.
 
 Complete [Credential setup](#credential-setup) before running the deployment
 Procedure: the Stacks require Core secrets loaded from the private bootstrap file.
 
-Create the directories referenced by those variables before deploying media.
+Create the directories referenced by those variables before deploying the corresponding stack.
 Install and test the [portable host VPN guard](host/portable/README.md),
 then create the external `transmission_vpn` Docker bridge on the Pi.
 The entrypoint stack creates the internal
-`transmission_ui` bridge, so it must be deployed before media.
+`transmission_ui` bridge, so it must be deployed before the Seedbox.
 
 The optional `PLEX_CLAIM` setup is also described under Credential setup.
 
@@ -825,8 +799,8 @@ IPv6 is disabled in the container and external IPv6 is blocked by the host
 guard; DNS uses Proton's tunnel resolver.
 
 Transmission also joins the internal `transmission_ui` bridge, where Traefik
-connects to `media-torrent-client:9091`. Traefik publishes `TRANSMISSION_WEB_PORT`
-(default 9091), preserving direct Pi URLs and hostname routes. Transmission
+connects to `seedbox-torrent-client:9091`. The browser uses `/seedbox/` on
+the private landing-page listener. Transmission
 never joins the ordinary `portainer_network`. The Pi, Plex, ngrok, Komodo, and
 other Pi services also use Proton. If Proton fails, their internet access stops
 while local access and the separate `wg-netcup` management tunnel remain

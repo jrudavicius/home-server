@@ -5,12 +5,13 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 
 
-NAME = "seed-in-place"
+NAME = sys.argv[1] if len(sys.argv) > 1 else "seed-in-place"
 PIECES = {"first": b"a" * 16384, "second": b"b" * 16384}
 INCOMPLETE = Path("/downloads/incomplete")
 COMPLETE = Path("/downloads/complete")

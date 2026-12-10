@@ -93,6 +93,7 @@ def main():
             blocked = [
                 ('GET', allowed), ('PUT', allowed), ('GET', '/'),
                 ('GET', '/dashboard/'), ('GET', '/api/overview'),
+                ('GET', '/seedbox/'), ('POST', '/seedbox/rpc'),
                 ('POST', '/auth/login/LoginLocalUser'), ('POST', '/read/GetVersion'),
                 ('POST', '/write/UpdateStack'), ('POST', '/execute/DeployStack'),
                 ('POST', '/listener/github-elsewhere/'),

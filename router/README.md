@@ -6,11 +6,9 @@ fails; neither uplink provides direct ISP fallback. Local LAN access remains
 available. This policy was activated and outage-tested on 2026-10-18; see
 [Verification](#verification) below for results and test limits.
 
-Transmission retains its dedicated Docker macvlan identity and additional
-IP/MAC firewall guards. No Docker network or deployment changes were required
-for the whole-home migration.
+The following configuration records the October 18 router deployment, including the Pi’s former macvlan and web addresses. The portable Pi now uses its host firewall and the private Seedbox path. [Current Pi networking](../host/portable/README.md) · [Seedbox access](../services/seedbox/README.md)
 
-## Current configuration
+## October 18 configuration
 
 | Setting | Value |
 | --- | --- |
@@ -155,10 +153,10 @@ Transmission RPC, Plex playback or public ngrok endpoints. Router/Pi reboot and
 physical uplink failover remain untested. The active uplink was `wifi2`; the
 primary `ether1` DHCP client was searching.
 
-The repository's Compose network checks run with:
+Run the Seedbox Compose network checks from the repository root.
 
 ```sh
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s services/seedbox/tests -v
 ```
 
 ## Recovery

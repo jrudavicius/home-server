@@ -9,14 +9,13 @@ import tomllib
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 
 
-def compose_config(stack):
-    directory = ROOT / "stacks" / stack
+def compose_config(directory):
+    directory = ROOT / directory
     # Do not let an operator's shell override the committed example settings.
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("TRANSMISSION_", "PLEX_", "MEDIA_", "STORAGE_", "SEEDBOX_", "TRANSCODE_"))}
+    env = {key: value for key, value in os.environ.items() if key in ("PATH", "HOME", "TMPDIR")}
     # The credential template is deliberately empty; use a test-only username.
     env["TRANSMISSION_USERNAME"] = "test-only-user"
     result = subprocess.run(
@@ -30,16 +29,35 @@ def compose_config(stack):
 class TransmissionNetworking(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.media = compose_config("media")
-        cls.entrypoint = compose_config("entrypoint")
-        cls.tx = cls.media["services"]["torrent-client"]
+        cls.media = compose_config("stacks/media")
+        cls.seedbox = compose_config("services/seedbox")
+        cls.entrypoint = compose_config("stacks/entrypoint")
+        cls.tx = cls.seedbox["services"]["torrent-client"]
         cls.proxy = cls.entrypoint["services"]["reverse-proxy"]
 
     def test_no_vpn_container_or_shared_namespace(self):
-        self.assertEqual(set(self.media["services"]), {"streaming-server", "torrent-client"})
+        self.assertEqual(self.seedbox["name"], "seedbox")
+        self.assertEqual(set(self.seedbox["services"]), {"torrent-client"})
+        self.assertEqual(set(self.media["services"]), {"streaming-server"})
         self.assertNotIn("network_mode", self.tx)
         self.assertFalse(self.tx.get("depends_on"))
-        self.assertNotIn("wireguard_config", self.media.get("secrets", {}))
+        self.assertNotIn("wireguard_config", self.seedbox.get("secrets", {}))
+
+    def test_seedbox_has_its_own_deployment_after_entrypoint_and_media(self):
+        procedures = tomllib.loads((ROOT / "komodo/procedures.toml").read_text())["procedure"]
+        deploy = next(p for p in procedures if p["name"] == "home-server-deploy")
+        stages = deploy["config"]["stage"]
+        positions = {}
+        for index, stage in enumerate(stages):
+            for entry in stage["executions"]:
+                action = entry["execution"]
+                if action["type"] == "DeployStackIfChanged":
+                    positions[action["params"]["stack"]] = index
+        seedbox = stages[positions["seedbox"]]
+        self.assertEqual(seedbox["name"], "seedbox")
+        self.assertEqual(len(seedbox["executions"]), 1)
+        self.assertLess(positions["entrypoint"], positions["seedbox"])
+        self.assertLess(positions["media"], positions["seedbox"])
 
     def test_seedbox_downloads_and_completed_export_use_the_seedbox_directory(self):
         variables = tomllib.loads((ROOT / "komodo/variables.toml").read_text())["variable"]
@@ -49,22 +67,30 @@ class TransmissionNetworking(unittest.TestCase):
         seedbox = storage / "seedbox"
 
         stacks = tomllib.loads((ROOT / "komodo/stacks.toml").read_text())["stack"]
-        media_stack = next(s["config"] for s in stacks if s["name"] == "media")
-        stack_env = media_stack["environment"].splitlines()
+        stack = next(s["config"] for s in stacks if s["name"] == "seedbox")
+        self.assertEqual(stack["project_name"], "seedbox")
+        stack_env = stack["environment"].splitlines()
         self.assertIn("STORAGE_PATH=[[STORAGE_PATH]]", stack_env)
         self.assertIn("SEEDBOX_PATH=[[STORAGE_PATH]]/seedbox", stack_env)
 
-        mounts = {m["target"]: Path(m["source"]) for m in self.tx["volumes"] if m["type"] == "bind"}
-        self.assertEqual(mounts["/downloads"], seedbox)
-        self.assertEqual(mounts["/watch"], seedbox / "watch")
-        self.assertNotIn(Path(paths["MEDIA_PATH"]), mounts.values())
+        mounts = {m["target"]: m for m in self.tx["volumes"] if m["type"] == "bind"}
+        for target, source in (("/downloads", seedbox), ("/watch", seedbox / "watch")):
+            mount = mounts[target]
+            self.assertEqual(Path(mount["source"]), source)
+            self.assertFalse(mount.get("read_only"))
+            self.assertFalse(mount["bind"].get("create_host_path"))
+        self.assertEqual(mounts["/config"]["source"], paths["TRANSMISSION_CONFIG_PATH"])
+        self.assertFalse(mounts["/config"]["bind"].get("create_host_path"))
+        self.assertEqual(self.seedbox["secrets"]["transmission_user_password"]["file"],
+                         paths["TRANSMISSION_USER_PASSWORD_FILE"])
+        self.assertNotIn(paths["MEDIA_PATH"], [m["source"] for m in mounts.values()])
 
         plex = self.media["services"]["streaming-server"]
         library = next(m["source"] for m in plex["volumes"] if m["target"] == "/data")
         self.assertEqual(library, paths["MEDIA_PATH"])
 
         export = configparser.ConfigParser()
-        export.read(ROOT / "host/seedbox-sftp/srv-sftp-seedbox-complete.mount")
+        export.read(ROOT / "services/seedbox/sftp/srv-sftp-seedbox-complete.mount")
         self.assertEqual(Path(export["Unit"]["ConditionPathIsMountPoint"]), storage)
         self.assertEqual(Path(export["Mount"]["What"]), seedbox / "complete")
 
@@ -78,13 +104,13 @@ class TransmissionNetworking(unittest.TestCase):
 
     def test_networks_must_exist_before_transmission_starts(self):
         for name in ("transmission_vpn", "transmission_ui"):
-            network = self.media["networks"][name]
+            network = self.seedbox["networks"][name]
             self.assertTrue(network["external"])
             self.assertEqual(network["name"], name)
 
     def test_ui_network_cannot_supply_internet_gateway(self):
         ui = self.entrypoint["networks"]["transmission_ui"]
-        self.assertEqual(ui["name"], self.media["networks"]["transmission_ui"]["name"])
+        self.assertEqual(ui["name"], self.seedbox["networks"]["transmission_ui"]["name"])
         self.assertTrue(ui["internal"])
         self.assertFalse(ui["enable_ipv6"])
         self.assertEqual(set(self.proxy["networks"]), {"default", "transmission_ui"})
@@ -94,19 +120,12 @@ class TransmissionNetworking(unittest.TestCase):
         for scope in ("all", "default"):
             self.assertEqual(self.tx["sysctls"][f"net.ipv6.conf.{scope}.disable_ipv6"], "1")
 
-    def test_web_port_owned_only_by_traefik(self):
-        owners = []
-        for config in (self.media, self.entrypoint):
-            for service, settings in config["services"].items():
+    def test_only_the_landing_page_listener_is_published_for_browser_access(self):
+        self.assertEqual([(p["target"], p["published"]) for p in self.proxy["ports"]], [(80, "80")])
+        for config in (self.media, self.entrypoint, self.seedbox):
+            for settings in config["services"].values():
                 for port in settings.get("ports", []):
-                    if str(port.get("published")) == "9091":
-                        owners.append(service)
-        self.assertEqual(owners, ["reverse-proxy"])
-        self.assertIn("--entrypoints.torrent-client.address=:9091", self.proxy["command"])
-        routes = (ROOT / "stacks/entrypoint/traefik/dynamic.yml").read_text()
-        self.assertIn('url: "http://media-torrent-client:9091"', routes)
-        self.assertIn("torrent-client-direct:", routes)
-        self.assertNotIn("media-vpn", routes)
+                    self.assertNotEqual(str(port.get("published")), "9091")
 
     def test_plex_remains_on_ordinary_network(self):
         plex = self.media["services"]["streaming-server"]
@@ -114,7 +133,7 @@ class TransmissionNetworking(unittest.TestCase):
         self.assertEqual(self.media["networks"]["default"]["name"], "portainer_network")
 
     def test_missing_proton_dns_fails_configuration(self):
-        directory = ROOT / "stacks/media"
+        directory = ROOT / "services/seedbox"
         env = os.environ.copy()
         env["TRANSMISSION_USERNAME"] = "test-only-user"
         env["TRANSMISSION_DNS"] = ""

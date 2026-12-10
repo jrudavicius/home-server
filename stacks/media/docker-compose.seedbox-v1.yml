@@ -1,6 +1,0 @@
-# Seedbox startup settings for the Transmission image pinned in the base stack.
-services:
-  torrent-client:
-    entrypoint: ["/bin/sh", "/seedbox/start.sh"]
-    volumes:
-      - ./seedbox/start.sh:/seedbox/start.sh:ro

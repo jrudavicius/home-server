@@ -1,6 +1,6 @@
 # Seedbox v1 Technical Design
 
-The Seedbox PRD defines the four v1 requirements. The Pi currently runs Transmission in the shared `media` stack. The independent stack and browser route described below are v1 work tracked in #77. [Seedbox PRD](prd.md) · [Implementation spec](https://github.com/jrudavicius/home-server/issues/14) · [Stack and route](https://github.com/jrudavicius/home-server/issues/77)
+The Seedbox PRD defines the four v1 requirements. The dedicated `seedbox` stack and browser route are tracked in #77. The Pi handover and device checks are tracked in #28. [Seedbox PRD](prd.md) · [Implementation spec](https://github.com/jrudavicius/home-server/issues/14) · [Stack and route](https://github.com/jrudavicius/home-server/issues/77)
 
 ## Service directory and deployment
 
@@ -14,13 +14,13 @@ At cutover, identify the host paths mounted for the daemon profile, password fil
 
 Use Transmission 4.1.4 and its built-in web interface. Add a torrent file through the standard upload dialog. Open the stock inspector for a single torrent to read its size, status, native per-torrent ratio, and other available details. [4.1.4 web interface guide](https://github.com/transmission/transmission/blob/4.1.4/docs/Web-Interface.md)
 
-The media stack pins the following LinuxServer build. Its image index includes `linux/arm64` for the Raspberry Pi. [Media stack](../../stacks/media/docker-compose.yml) · [Transmission release](https://github.com/transmission/transmission/releases/tag/4.1.4) · [LinuxServer build](https://github.com/linuxserver/docker-transmission/releases/tag/4.1.4-r0-ls372) · [Published image index](https://github.com/linuxserver/docker-transmission/pkgs/container/transmission)
+The Seedbox stack pins the following LinuxServer build. Its image index includes `linux/arm64` for the Raspberry Pi. [Seedbox Compose](docker-compose.yml) · [Transmission release](https://github.com/transmission/transmission/releases/tag/4.1.4) · [LinuxServer build](https://github.com/linuxserver/docker-transmission/releases/tag/4.1.4-r0-ls372) · [Published image index](https://github.com/linuxserver/docker-transmission/pkgs/container/transmission)
 
 ```text
 lscr.io/linuxserver/transmission:4.1.4-r0-ls372@sha256:dcb8d17da64dbcdcb3662a3dbaa491d864d0f3eb6f8c0701244a25a61abf0da9
 ```
 
-In the current deployment Komodo applies `docker-compose.seedbox-v1.yml` after the base Compose file and restarts the torrent client when `seedbox/start.sh` changes. Carry those startup settings into the dedicated stack. The authenticated daemon on the Pi reported 4.1.4 on December 9. [Komodo stack](../../komodo/stacks.toml) · [Current Seedbox overlay](../../stacks/media/docker-compose.seedbox-v1.yml) · [Deployment record](https://github.com/jrudavicius/home-server/issues/28)
+Komodo runs the Seedbox Compose file and restarts the torrent client when its startup script changes. The authenticated daemon on the Pi reported 4.1.4 on December 9. [Startup script](start.sh) · [Komodo stack](../../komodo/stacks.toml) · [Deployment record](https://github.com/jrudavicius/home-server/issues/28)
 
 ## Home and away access
 
@@ -30,13 +30,13 @@ The **Seedbox** card opens the relative URL `/seedbox/` on the private Home Serv
 - On the Pi, append the iPhone’s `/32` to the Netcup peer’s `AllowedIPs` alongside the gateway and Mac entries. WireGuard then accepts packets from the iPhone through that peer, and NetworkManager’s `peer-routes=true` installs the return route. Add the iPhone’s address to the Pi’s management allowlist. [WireGuard peer routing](https://www.wireguard.com/#cryptokey-routing)
 - On the iPhone, include the Pi’s `10.77.77.2/32` in the Netcup peer’s `AllowedIPs` so browser and SFTP traffic to the Pi use the tunnel.
 
-Traefik will serve the stock web interface, its assets, and its RPC requests under `/seedbox/` on the landing page’s private listener (default port 80). The browser keeps that host, port, and path prefix through sign-in, navigation, and refresh. Traefik can reach Transmission’s daemon port on the internal UI bridge. Retire the separate host port `9091`, the `transmission.home.arpa` route, and the old browser and RPC paths under `/transmission/`. Old entry points must neither serve the Seedbox nor redirect to it. [Current proxy routes](../../stacks/entrypoint/traefik/dynamic.yml)
+Traefik serves the stock web interface, its assets, and its RPC requests under `/seedbox/` on the landing page’s private listener (default port 80). The browser keeps that host, port, and path prefix through sign-in, navigation, and refresh. Traefik can reach Transmission’s daemon port on the internal UI bridge. Retire the separate host port `9091`, the default `transmission.home.arpa` and any configured `TRANSMISSION_TRAEFIK_HOST`, and the old browser and RPC paths under `/transmission/`. Old entry points must neither serve the Seedbox nor redirect to it. [Current proxy routes](../../stacks/entrypoint/traefik/dynamic.yml)
 
-Transmission authenticates the owner with its configured username and mounted password secret. Torrent egress uses the `transmission_vpn` bridge, the Pi’s Proton tunnel, and Proton DNS. The host firewall blocks direct internet fallback, IPv6 is disabled for Transmission, and the UI bridge has no internet gateway. [Current media stack](../../stacks/media/docker-compose.yml) · [Host VPN guard](../../host/portable/README.md)
+Transmission authenticates the owner with its configured username and mounted password secret. Torrent egress uses the `transmission_vpn` bridge, the Pi’s Proton tunnel, and Proton DNS. The host firewall blocks direct internet fallback, IPv6 is disabled for Transmission, and the UI bridge has no internet gateway. [Seedbox Compose](docker-compose.yml) · [Host VPN guard](../../host/portable/README.md)
 
 ## Download directories and read-only SFTP
 
-The Home Server’s data HDD is mounted at `STORAGE_PATH`, which defaults to `/srv/storage`. The Seedbox uses `SEEDBOX_PATH=${STORAGE_PATH}/seedbox`, giving it `/srv/storage/seedbox` on the Pi. Transmission mounts that directory at `/downloads` and its `watch` subdirectory at `/watch`. [Compose mounts](../../stacks/media/docker-compose.yml)
+The Home Server’s data HDD is mounted at `STORAGE_PATH`, which defaults to `/srv/storage`. The Seedbox uses `SEEDBOX_PATH=${STORAGE_PATH}/seedbox`, giving it `/srv/storage/seedbox` on the Pi. Transmission mounts that directory at `/downloads` and its `watch` subdirectory at `/watch`. [Compose mounts](docker-compose.yml)
 
 | Use | Path in Transmission | Default path on the Pi |
 | --- | --- | --- |
@@ -44,9 +44,9 @@ The Home Server’s data HDD is mounted at `STORAGE_PATH`, which defaults to `/s
 | Completed downloads, seeding, and copying | `/downloads/complete` | `/srv/storage/seedbox/complete` |
 | Watched torrent files | `/watch` | `/srv/storage/seedbox/watch` |
 
-The v1 overlay creates missing download directories for the daemon’s UID and GID (both `1000`). Existing directories must already allow that identity to write. Each start sets the session’s incomplete and completed paths and disables the ratio and idle-time stopping limits. New torrents inherit both limits. Transmission moves finished content to the completed directory and seeds the original there. [Transmission file locations and seeding settings](https://github.com/transmission/transmission/blob/4.1.4/docs/Editing-Configuration-Files.md)
+The startup script creates missing download directories for the daemon’s UID and GID (both `1000`). Existing directories must already allow that identity to write. Each start sets the session’s incomplete and completed paths and disables the ratio and idle-time stopping limits. New torrents inherit both limits. Transmission moves finished content to the completed directory and seeds the original there. [Transmission file locations and seeding settings](https://github.com/transmission/transmission/blob/4.1.4/docs/Editing-Configuration-Files.md)
 
-Use a dedicated account on the Pi’s SSH service. Give the Mac and iPhone one SFTP key each and authorize both public keys on that account. Require public-key authentication, restrict the account to `internal-sftp -R`, and set `DisableForwarding yes` for this account. In a root-owned chroot, expose only `/srv/storage/seedbox/complete` through a read-only bind mount. The owner can copy a completed file while Transmission continues seeding the same original through its writable download directory. [OpenSSH account restrictions](https://man.openbsd.org/sshd_config#ForceCommand) · [Read-only SFTP](https://man.openbsd.org/sftp-server#R) · [Pi SFTP setup](../../host/seedbox-sftp/README.md)
+Use a dedicated account on the Pi’s SSH service. Give the Mac and iPhone one SFTP key each and authorize both public keys on that account. Require public-key authentication, restrict the account to `internal-sftp -R`, and set `DisableForwarding yes` for this account. In a root-owned chroot, expose only `/srv/storage/seedbox/complete` through a read-only bind mount. The owner can copy a completed file while Transmission continues seeding the same original through its writable download directory. [OpenSSH account restrictions](https://man.openbsd.org/sshd_config#ForceCommand) · [Read-only SFTP](https://man.openbsd.org/sftp-server#R) · [Pi SFTP setup](sftp/README.md)
 
 ### Prepare the Seedbox directories
 
@@ -85,13 +85,13 @@ sudo sh -ec '
 ' sh "$STORAGE_PATH" "$SEEDBOX_PATH"
 ```
 
-On a new installation, use an empty `TRANSMISSION_CONFIG_PATH` for the initial profile. For the v1 stack handover, reuse the running daemon’s populated configuration directory (default `/srv/server/config/transmission-v1`) and its existing password file (default `/srv/server/config/transmission/transmission_user_password.txt`).
+On a new installation, create an empty directory at `TRANSMISSION_CONFIG_PATH` for the initial profile. Compose requires that directory to exist. For the v1 stack handover, reuse the running daemon’s populated configuration directory (default `/srv/server/config/transmission-v1`) and its existing password file (default `/srv/server/config/transmission/transmission_user_password.txt`).
 
 Compose requires the Seedbox root and its watch directory to exist. For an existing installation, check the old download and watch directories for files to retain before switching mounts. Torrents keep their individual download locations. If one points at the previous path, set the torrent’s location in Transmission to its existing files under `/downloads` before resuming.
 
 ## CI coverage and Home Server acceptance
 
-CI already checks the protected bridge, UI isolation, Proton DNS, IPv6 settings, and Traefik’s ownership of the web port. The existing private-access smoke test exercises the public webhook boundary. In issue #14, use the selected daemon image, disposable credentials, and a generated torrent file for the isolated CI checks below. Run all four PRD scenarios on the upgraded Home Server. [CI workflow](../../.github/workflows/validate.yml) · [Compose network checks](../../tests/test_transmission_network.py) · [PRD acceptance scenarios](prd.md#success-and-acceptance-criteria)
+CI checks the protected bridge, UI isolation, Proton DNS, disabled IPv6 and the private landing-page listener. The existing private-access smoke test exercises the public webhook boundary. In issue #14, use the selected daemon image, disposable credentials, and a generated torrent file for the isolated CI checks below. Run all four PRD scenarios on the upgraded Home Server. [CI workflow](../../.github/workflows/validate.yml) · [Compose network checks](tests/test_transmission_network.py) · [PRD acceptance scenarios](prd.md#success-and-acceptance-criteria)
 
 | PRD scenario | CI checks for issue #14 | Acceptance on the upgraded Home Server |
 | --- | --- | --- |

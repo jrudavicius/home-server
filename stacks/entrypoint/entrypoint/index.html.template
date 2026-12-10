@@ -252,21 +252,14 @@
           <p class="url"></p>
         </a>
 
-        <a
-          class="service"
-          data-url="${ENTRYPOINT_TRANSMISSION_URL}"
-          data-host="${TRANSMISSION_TRAEFIK_HOST}"
-          data-port="${TRANSMISSION_WEB_PORT}"
-          data-path="/transmission/web/"
-          href="#"
-        >
+        <a class="service" href="/seedbox/">
           <div class="service-top">
-            <span class="mark">TC</span>
-            <span class="badge">media</span>
+            <span class="mark">SB</span>
+            <span class="badge">torrents</span>
           </div>
-          <h2>Torrent client</h2>
-          <p class="description">Manage torrent activity from the web interface.</p>
-          <p class="url"></p>
+          <h2>Seedbox</h2>
+          <p class="description">Upload torrents and inspect their progress in Transmission.</p>
+          <p class="url">/seedbox/</p>
         </a>
       </section>
 
@@ -305,7 +298,7 @@
         return protocol + "//" + host + cleanPath(path);
       }
 
-      document.querySelectorAll(".service").forEach(function (service) {
+      document.querySelectorAll(".service[data-url]").forEach(function (service) {
         var configuredUrl = service.getAttribute("data-url").trim();
         var host = service.getAttribute("data-host").trim();
         var port = service.getAttribute("data-port").trim();
