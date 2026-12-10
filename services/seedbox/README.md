@@ -25,6 +25,8 @@ Use the deployment window in [#28](https://github.com/jrudavicius/home-server/is
 
    Save `PREVIOUS_MEDIA_PROJECT` with the rollback environment. A manual deployment can use a custom project name and still create `media-torrent-client`.
 
+   Read the former hostname with `docker exec entrypoint-reverse-proxy printenv TRANSMISSION_TRAEFIK_HOST`. Carry that value into the reviewed `entrypoint` environment in [the Komodo stack definition](../../komodo/stacks.toml) or the new manual `stacks/entrypoint/.env`. The proxy rejects both that hostname and `transmission.home.arpa` even while their DNS records point to the Pi.
+
 3. Stop Transmission cleanly, then remove its old container. This releases the profile and prevents a later container restart from reclaiming it. Use the recorded mount paths for the entire handover. Keep Plex running.
 
    ```sh
@@ -52,4 +54,4 @@ Use the deployment window in [#28](https://github.com/jrudavicius/home-server/is
 
 - On the Mac and iPhone at home, disconnect Netcup, open the landing page at the Pi’s LAN address and follow **Seedbox**. In a fresh browser session, verify the sign-in challenge, refresh the list, upload a torrent and open its inspector. The URL and asset/RPC requests must stay on the same host and port under `/seedbox/`.
 - Repeat on both devices from away over Netcup at `http://10.77.77.2/seedbox/`. Disconnect Netcup while signed in. Verify the sign-in page is unreachable and a fresh torrent-list POST fails. Use a new request to distinguish loss of access from data already visible in a tab.
-- Test the former hostname, port `9091`, `/transmission/web/` and `/transmission/rpc` at home and over Netcup. None may open Transmission or redirect to it. Verify the other landing-page services and the existing public webhook boundary. Record device results, retained-state checks and live traffic observations in [#28](https://github.com/jrudavicius/home-server/issues/28). [Full file-copy and VPN acceptance scenarios](v1-technical-design.md#ci-coverage-and-home-server-acceptance)
+- Test the recorded former hostname, port `9091`, `/transmission/web/` and `/transmission/rpc` at home and over Netcup. With a valid owner login, also try `/seedbox/web/` and `/seedbox/rpc` on the former hostname. All retired routes must refuse access without redirecting. Verify the other landing-page services and the existing public webhook boundary. Record device results, retained-state checks and live traffic observations in [#28](https://github.com/jrudavicius/home-server/issues/28). [Full file-copy and VPN acceptance scenarios](v1-technical-design.md#ci-coverage-and-home-server-acceptance)

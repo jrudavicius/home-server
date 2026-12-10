@@ -17,6 +17,7 @@ services:
       KOMODO_TRAEFIK_HOST: ${KOMODO_TRAEFIK_HOST:-komodo.home.arpa}
       PLEX_TRAEFIK_HOST: ${PLEX_TRAEFIK_HOST:-plex.home.arpa}
       GRAFANA_TRAEFIK_HOST: ${GRAFANA_TRAEFIK_HOST:-grafana.home.arpa}
+      TRANSMISSION_TRAEFIK_HOST: ${TRANSMISSION_TRAEFIK_HOST:-transmission.home.arpa}
     ports:
       - "${TRAEFIK_HTTP_PORT:-80}:80"
     networks:

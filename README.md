@@ -262,7 +262,10 @@ KOMODO_PORT=9120
 KOMODO_TRAEFIK_HOST=komodo.home.arpa
 PLEX_PORT=32400
 PLEX_TRAEFIK_HOST=plex.home.arpa
+TRANSMISSION_TRAEFIK_HOST=transmission.home.arpa
 ```
+
+Keep the previous value of `TRANSMISSION_TRAEFIK_HOST` so Traefik rejects the former Seedbox hostname.
 
 For manual Plex deployments, copy [the media environment](stacks/media/.env.example) to
 `stacks/media/.env`. For the Seedbox, copy [its example environment](services/seedbox/.env.example)

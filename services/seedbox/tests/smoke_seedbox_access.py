@@ -23,6 +23,7 @@ from torf import Torrent
 SERVICE = Path(__file__).resolve().parents[1]
 ROOT = SERVICE.parents[1]
 FIXTURES = SERVICE / "tests/fixtures"
+LEGACY_HOST = "old-torrents.test"
 
 
 def read_list(address, headers):
@@ -169,11 +170,14 @@ def check_access(address, username, password, plex_address):
 
 def check_retired_routes(address, headers):
     # Try old bookmarks with valid owner credentials and session ID, without following redirects.
+    old_paths = ("/transmission/", "/transmission/web/", "/transmission/rpc")
+    retired_host_paths = ("/", *old_paths, "/seedbox/", "/seedbox/web/", "/seedbox/rpc")
     connection = http.client.HTTPConnection(address, timeout=5)
     try:
         for host, paths in (
-            (address, ("/transmission/", "/transmission/web/", "/transmission/rpc")),
-            ("transmission.home.arpa", ("/", "/transmission/web/", "/transmission/rpc", "/seedbox/")),
+            (address, old_paths),
+            ("transmission.home.arpa", retired_host_paths),
+            (LEGACY_HOST, retired_host_paths),
         ):
             for path in paths:
                 auth = {**headers, "Host": host}
@@ -226,6 +230,7 @@ def main():
     env = {key: value for key, value in os.environ.items()
            if key in ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT")}
     env.update(TRANSMISSION_USERNAME=project, TRANSMISSION_USER_PASSWORD_FILE=str(secret),
+               TRANSMISSION_TRAEFIK_HOST=LEGACY_HOST,
                ENTRYPOINT_COMPOSE=str(ROOT / "stacks/entrypoint/docker-compose.yml"), SEEDBOX_TEST_ID=project)
 
     def run(*command):
