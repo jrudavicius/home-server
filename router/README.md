@@ -153,10 +153,10 @@ Transmission RPC, Plex playback or public ngrok endpoints. Router/Pi reboot and
 physical uplink failover remain untested. The active uplink was `wifi2`; the
 primary `ether1` DHCP client was searching.
 
-The repository's Compose network checks run with:
+Run the Seedbox Compose network checks from the repository root.
 
 ```sh
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s services/seedbox/tests -v
 ```
 
 ## Recovery
