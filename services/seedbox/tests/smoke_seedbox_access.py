@@ -26,12 +26,12 @@ FIXTURES = SERVICE / "tests/fixtures"
 LEGACY_HOST = "old-torrents.test"
 
 
-def read_list(address, headers):
+def read_list(address, headers, path):
     fields = ["hash_string", "name", "total_size", "status", "upload_ratio"]
     request = {"jsonrpc": "2.0", "id": 1, "method": "torrent_get", "params": {"fields": fields}}
     connection = http.client.HTTPConnection(address, timeout=5)
     try:
-        connection.request("POST", "/seedbox/rpc", json.dumps(request),
+        connection.request("POST", path, json.dumps(request),
                            {"Content-Type": "application/json", **headers})
         response = connection.getresponse()
         return response.status, response.getheader("X-Transmission-Session-Id"), response.read()
@@ -39,11 +39,11 @@ def read_list(address, headers):
         connection.close()
 
 
-def authenticated_list(address, headers):
-    status, session, body = read_list(address, headers)
+def authenticated_list(address, headers, path="/seedbox/rpc"):
+    status, session, body = read_list(address, headers, path)
     if status == 409 and session:
         headers["X-Transmission-Session-Id"] = session
-        status, _, body = read_list(address, headers)
+        status, _, body = read_list(address, headers, path)
     if status != 200:
         raise AssertionError(f"Authenticated torrent-list request returned {status}, expected 200")
     reply = json.loads(body)
@@ -136,10 +136,11 @@ def check_upload(address, username, password, headers, plex_address):
               "Inspector size, ratio, downloading state, tracker and announce result verified.")
 
 
-def check_access(address, username, password, plex_address):
+def check_owner_login(address, username, password, retained_hash, path="/seedbox/rpc", host=None):
+    headers = {"Host": host} if host else {}
     for _ in range(60):
         try:
-            status, _, _ = read_list(address, {})
+            status, _, _ = read_list(address, headers, path)
         except OSError:
             pass  # The proxy may still be starting.
         else:
@@ -149,8 +150,18 @@ def check_access(address, username, password, plex_address):
                 raise AssertionError(f"Anonymous torrent-list request returned {status}, expected 401")
         time.sleep(1)
     else:
-        raise AssertionError("Transmission did not return its authentication challenge through Traefik")
+        raise AssertionError(f"Transmission did not return its authentication challenge at {host or address}{path}")
 
+    credentials = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
+    headers["Authorization"] = f"Basic {credentials}"
+    torrents = authenticated_list(address, headers, path)
+    assert any(row["hash_string"] == retained_hash and row["status"] == 6 for row in torrents), torrents
+    print(f"Owner login at {host or address}{path} returned the retained, seeding torrent.")
+    return headers
+
+
+def check_access(address, username, password, plex_address, retained_hash):
+    headers = check_owner_login(address, username, password, retained_hash)
     connection = http.client.HTTPConnection(address, timeout=5)
     try:
         connection.request("GET", "/seedbox/web/")
@@ -160,10 +171,6 @@ def check_access(address, username, password, plex_address):
     finally:
         connection.close()
 
-    credentials = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
-    headers = {"Authorization": f"Basic {credentials}"}
-    authenticated_list(address, headers)
-    print("Traefik returned 401 to the anonymous client and the torrent list to the signed-in owner.")
     check_upload(address, username, password, headers, plex_address)
     check_retired_routes(address, headers)
 
@@ -230,8 +237,7 @@ def main():
     env = {key: value for key, value in os.environ.items()
            if key in ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT")}
     env.update(TRANSMISSION_USERNAME=project, TRANSMISSION_USER_PASSWORD_FILE=str(secret),
-               TRANSMISSION_TRAEFIK_HOST=LEGACY_HOST,
-               ENTRYPOINT_COMPOSE=str(ROOT / "stacks/entrypoint/docker-compose.yml"), SEEDBOX_TEST_ID=project)
+               TRANSMISSION_TRAEFIK_HOST=LEGACY_HOST, SEEDBOX_TEST_ID=project)
 
     def run(*command):
         return subprocess.check_output(command, env=env, text=True).strip()
@@ -275,12 +281,17 @@ def main():
             cleanup.callback(run, "docker", "volume", "rm", volume)
         for command in (old, new):
             cleanup.callback(run, *command, "down", "--volumes", "--remove-orphans")
-        run(*old, "up", "-d", "--wait", "--wait-timeout", "120", "streaming-server", "torrent-client")
+        run(*old, "up", "-d", "--wait", "--wait-timeout", "120",
+            "streaming-server", "torrent-client", "reverse-proxy", "landing-page")
         run(*old, "exec", "-T", "torrent-client", "curl", "--silent", "--show-error", "--output", "/dev/null",
             "--retry-connrefused", "--retry", "60", "--retry-delay", "1", "http://127.0.0.1:9091/transmission/web/")
         assert owners() == [old_project]
         plex_address = run(*old, "port", "streaming-server", "32400")
         plex_id = run(*old, "ps", "-q", "streaming-server")
+        address = run(*old, "port", "reverse-proxy", "80")
+        # Restore each release on the same private listener allocated by Docker.
+        env["SEEDBOX_TEST_HTTP_PORT"] = env["TRAEFIK_HTTP_PORT"] = address.split(":")[1]
+        env["PLEX_PORT"] = plex_address.split(":")[1]
 
         def check_plex():
             assert run(*old, "ps", "--status", "running", "-q", "streaming-server") == plex_id
@@ -294,6 +305,7 @@ def main():
 
         seed(old, env, "retained-from-media")
         before = retained_state(old, env, password)
+        check_owner_login(address, project, password, before[0], "/transmission/rpc", LEGACY_HOST)
         check_plex()
         check_handover(1)
         run(*old, "stop", "torrent-client")
@@ -301,30 +313,30 @@ def main():
         check_handover(1)
         run(*old, "rm", "-f", "torrent-client")
         check_handover(0)
+        run(*old, "rm", "--stop", "-f", "landing-page", "reverse-proxy")
         check_plex()
 
         run(*new, "up", "-d", "--wait", "--wait-timeout", "60", "torrent-client", "reverse-proxy")
-        address = run(*new, "port", "reverse-proxy", "80")
         # Probe the retired listener on the disposable proxy, even if the test host uses 9091.
         retired = subprocess.run([*new, "exec", "-T", "torrent-client", "curl", "--silent",
                                   "--noproxy", "*", "--max-time", "5", "http://reverse-proxy:9091/"],
                                  env=env, stdout=subprocess.DEVNULL)
         assert retired.returncode == 7, f"Expected a connection refusal on the old listener, got {retired.returncode}"
-        env["TRAEFIK_HTTP_PORT"] = address.split(":")[1]
-        env["PLEX_PORT"] = plex_address.split(":")[1]
         run(*new, "up", "-d", "--wait", "--no-deps", "landing-page")
         assert owners() == [project]
         assert retained_state(new, env, password) == before
-        check_access(address, project, password, plex_address)
+        check_access(address, project, password, plex_address, before[0])
         seed(new, env, "seed-in-place")
         check_plex()
 
         # Reverse the handover against the same three volumes and password.
-        run(*new, "rm", "--stop", "-f", "torrent-client")
+        run(*new, "rm", "--stop", "-f", "torrent-client", "landing-page", "reverse-proxy")
         assert owners() == []
-        run(*old, "up", "-d", "torrent-client")
+        run(*old, "up", "-d", "--wait", "reverse-proxy", "landing-page")
+        run(*old, "up", "-d", "--no-deps", "torrent-client")
         assert owners() == [old_project]
         assert retained_state(old, env, password) == before
+        check_owner_login(address, project, password, before[0], "/transmission/rpc", LEGACY_HOST)
         check_plex()
         print("Handover and rollback each kept a single profile owner, the seeding info hash, "
               "both file checksums and the running Plex instance.")

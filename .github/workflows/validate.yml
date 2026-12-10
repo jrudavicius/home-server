@@ -72,13 +72,15 @@ jobs:
       - name: Public webhook boundary
         if: matrix.suite == 'private-access'
         run: python3 tests/smoke_private_access.py
-      - name: Check out the media stack used before the Seedbox cutover
+      - name: Check out the media and entrypoint stacks used before the Seedbox cutover
         if: matrix.suite == 'private-access'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: 534c0f301e10505e43f7b8a3ecdb61672a32df44
           path: previous-release
-          sparse-checkout: stacks/media
+          sparse-checkout: |
+            stacks/media
+            stacks/entrypoint
           persist-credentials: false
       - name: Seedbox handover, private browser access and seeding
         if: matrix.suite == 'private-access'

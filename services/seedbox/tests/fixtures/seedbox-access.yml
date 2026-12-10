@@ -11,14 +11,15 @@ services:
       - downloads:/downloads
       - watch:/watch
   reverse-proxy:
+    # Compose resolves this against each release's first Compose file.
     extends:
-      file: ${ENTRYPOINT_COMPOSE}
+      file: ../../stacks/entrypoint/docker-compose.yml
       service: reverse-proxy
     container_name: ${SEEDBOX_TEST_ID}-proxy
-    ports: !override ["127.0.0.1::80"]
+    ports: !override ["127.0.0.1:${SEEDBOX_TEST_HTTP_PORT:-}:80"]
   landing-page:
     extends:
-      file: ${ENTRYPOINT_COMPOSE}
+      file: ../../stacks/entrypoint/docker-compose.yml
       service: landing-page
     container_name: ${SEEDBOX_TEST_ID}-landing
     networks:

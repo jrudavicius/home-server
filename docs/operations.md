@@ -174,7 +174,7 @@ python3 -m unittest discover -s services/seedbox/tests -v
 python3 services/seedbox/tests/smoke_seedbox_sftp.py
 ```
 
-For the browser and handover smoke, install the Playwright and torf versions in the CI workflow and use its Chrome browser channel. Run `python3 services/seedbox/tests/smoke_seedbox_access.py /path/to/previous-release/stacks/media` with a checkout of pre-cutover revision `534c0f301e10505e43f7b8a3ecdb61672a32df44`. Both projects use disposable volumes and loopback ports.
+For the browser and handover smoke, install the Playwright and torf versions in the CI workflow and use its Chrome browser channel. Run `python3 services/seedbox/tests/smoke_seedbox_access.py /path/to/previous-release/stacks/media` with both `stacks/media` and `stacks/entrypoint` from pre-cutover revision `534c0f301e10505e43f7b8a3ecdb61672a32df44`. The rehearsal uses disposable volumes and an ephemeral loopback port. After rollback, it signs in through the restored proxy at the former hostname and checks the retained torrent.
 
 The Komodo push webhook can deploy as soon as `main` advances. The
 [main branch ruleset](../.github/rulesets/main.json) requires a pull request,
