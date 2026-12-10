@@ -258,7 +258,7 @@
             <span class="badge">torrents</span>
           </div>
           <h2>Seedbox</h2>
-          <p class="description">Upload torrents and inspect their progress in Transmission.</p>
+          <p class="description">Upload torrents and inspect their progress.</p>
           <p class="url">/seedbox/</p>
         </a>
       </section>

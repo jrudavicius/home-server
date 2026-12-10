@@ -42,7 +42,7 @@ is_secret = false
 
 [[variable]]
 name = "TRANSMISSION_USER_PASSWORD_FILE"
-description = "Transmission password secret file path."
+description = "Torrent client password secret file path."
 value = "/srv/server/config/transmission/transmission_user_password.txt"
 is_secret = false
 

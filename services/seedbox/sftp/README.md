@@ -1,7 +1,7 @@
 # Completed downloads over SFTP
 
 The Mac and iPhone sign in to the Pi’s existing SSH service as `seedbox-files`.
-The account sees completed downloads under `/complete`. Transmission continues
+The account sees completed downloads under `/complete`. The torrent client continues
 seeding through its writable download directory. Install this during [Seedbox deployment
 and live acceptance](https://github.com/jrudavicius/home-server/issues/28).
 
@@ -39,7 +39,7 @@ Verify the source and the `ro` mount flag. The file account needs read
 permission on completed files and search permission on their directories.
 Verify this with a representative download under `/srv/sftp/seedbox/complete`.
 If the content needs a read ACL for this account, set the corresponding
-default ACL where Transmission creates files. Files moved from the incomplete
+default ACL where the torrent client creates files. Files moved from the incomplete
 directory keep their permissions.
 
 ## Enable key-only SFTP

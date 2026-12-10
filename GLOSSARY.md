@@ -12,6 +12,10 @@ _Avoid_: Seedbox, when referring to the entire device.
 The Home Server capability for downloading and seeding files using the BitTorrent peer-to-peer protocol.
 _Avoid_: Home Server, when referring only to this capability.
 
+**Torrent client**:
+The application within the **Seedbox** that manages torrent transfers and seeding.
+_Avoid_: A product name when referring to this role generally.
+
 **Personal Drive**:
 The **Home Server** capability for storing and accessing personal documents and arbitrary files across the user's devices.
 _Avoid_: Home Server, when referring only to this capability; specialized photo, audiobook, or streaming services.

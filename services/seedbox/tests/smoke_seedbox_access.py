@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the owner's stock Transmission web interface through the production proxy."""
+"""Exercise the owner's stock torrent client web interface through the production proxy."""
 
 import argparse
 import base64
@@ -150,7 +150,7 @@ def check_owner_login(address, username, password, retained_hash, path="/seedbox
                 raise AssertionError(f"Anonymous torrent-list request returned {status}, expected 401")
         time.sleep(1)
     else:
-        raise AssertionError(f"Transmission did not return its authentication challenge at {host or address}{path}")
+        raise AssertionError(f"The torrent client did not return its authentication challenge at {host or address}{path}")
 
     credentials = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
     headers["Authorization"] = f"Basic {credentials}"

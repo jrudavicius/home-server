@@ -127,7 +127,7 @@ MEDIA_PATH=[[MEDIA_PATH]]
 
 [[stack]]
 name = "seedbox"
-description = "Seedbox with Transmission and Proton-protected torrent traffic."
+description = "Seedbox with a torrent client and Proton-protected torrent traffic."
 tags = ["seedbox", "vpn", "home"]
 deploy = false
 

@@ -1,12 +1,12 @@
 # Seedbox
 
-Open **Seedbox** on the private Home Server landing page. The card opens `/seedbox/` on the same host and port. Sign in to Transmission to add a torrent file or inspect a transfer. Copy completed files from `/complete` over read-only SFTP. [Product requirements](prd.md) · [V1 technical design](v1-technical-design.md)
+Open **Seedbox** on the private Home Server landing page. The card opens `/seedbox/` on the same host and port. Sign in to the torrent client to add a torrent file or inspect a transfer. Copy completed files from `/complete` over read-only SFTP. [Product requirements](prd.md) · [V1 technical design](v1-technical-design.md)
 
 | Task | Files |
 | --- | --- |
-| Deploy the `seedbox` project | [Compose](docker-compose.yml), [example environment](.env.example), [handover check](check-handover.sh), [Transmission startup](start.sh) |
+| Deploy the `seedbox` project | [Compose](docker-compose.yml), [example environment](.env.example), [handover check](check-handover.sh), [torrent client startup](start.sh) |
 | Configure the Pi’s file account | [SFTP setup, sshd configuration and mount unit](sftp/) |
-| Verify the service | [Browser and stack handover](tests/smoke_seedbox_access.py), [SFTP access](tests/smoke_seedbox_sftp.py), [Compose network checks](tests/test_transmission_network.py), [disposable fixtures and seeding check](tests/fixtures/) |
+| Verify the service | [Browser and stack handover](tests/smoke_seedbox_access.py), [SFTP access](tests/smoke_seedbox_sftp.py), [Compose network checks](tests/test_torrent_client_network.py), [disposable fixtures and seeding check](tests/fixtures/) |
 | Deploy through Komodo | [Stack definitions](../../komodo/stacks.toml), [deployment procedure](../../komodo/procedures.toml), [mounts and Proton DNS](../../komodo/variables.toml) |
 | Trace browser and torrent traffic | [Landing page](../../stacks/entrypoint/entrypoint/index.html.template), [Traefik routes](../../stacks/entrypoint/traefik/dynamic.yml), [host firewall](../../host/portable/network.py), [network setup](../../host/portable/README.md) |
 | Run CI | [Workflow](../../.github/workflows/validate.yml), [local checks](../../docs/operations.md#ci-and-local-verification) |
@@ -27,7 +27,7 @@ Use the deployment window in [#28](https://github.com/jrudavicius/home-server/is
 
    Read the former hostname with `docker exec entrypoint-reverse-proxy printenv TRANSMISSION_TRAEFIK_HOST`. Carry that value into the reviewed `entrypoint` environment in [the Komodo stack definition](../../komodo/stacks.toml) or the new manual `stacks/entrypoint/.env`. The proxy rejects both that hostname and `transmission.home.arpa` even while their DNS records point to the Pi.
 
-3. Stop Transmission cleanly, then remove its old container. This releases the profile and prevents a later container restart from reclaiming it. Use the recorded mount paths for the entire handover. Keep Plex running.
+3. Stop the old torrent client cleanly, then remove its container. This releases the profile and prevents a later container restart from reclaiming it. Use the recorded mount paths for the entire handover. Keep Plex running.
 
    ```sh
    docker stop --timeout 60 media-torrent-client
