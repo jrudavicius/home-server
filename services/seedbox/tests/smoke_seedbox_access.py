@@ -307,24 +307,28 @@ def main():
         before = retained_state(old, env, password)
         check_owner_login(address, project, password, before[0], "/transmission/rpc", LEGACY_HOST)
         check_plex()
-        check_handover(1)
-        run(*old, "stop", "torrent-client")
-        assert owners() == []
-        check_handover(1)
-        run(*old, "rm", "-f", "torrent-client")
-        check_handover(0)
-        run(*old, "rm", "--stop", "-f", "landing-page", "reverse-proxy")
-        check_plex()
 
-        run(*new, "up", "-d", "--wait", "--wait-timeout", "60", "torrent-client", "reverse-proxy")
-        # Probe the retired listener on the disposable proxy, even if the test host uses 9091.
-        retired = subprocess.run([*new, "exec", "-T", "torrent-client", "curl", "--silent",
-                                  "--noproxy", "*", "--max-time", "5", "http://reverse-proxy:9091/"],
-                                 env=env, stdout=subprocess.DEVNULL)
-        assert retired.returncode == 7, f"Expected a connection refusal on the old listener, got {retired.returncode}"
-        run(*new, "up", "-d", "--wait", "--no-deps", "landing-page")
-        assert owners() == [project]
-        assert retained_state(new, env, password) == before
+        def cut_over_to_seedbox():
+            check_handover(1)
+            run(*old, "stop", "torrent-client")
+            assert owners() == []
+            check_handover(1)
+            run(*old, "rm", "-f", "torrent-client")
+            check_handover(0)
+            run(*old, "rm", "--stop", "-f", "landing-page", "reverse-proxy")
+            check_plex()
+
+            run(*new, "up", "-d", "--wait", "--wait-timeout", "60", "reverse-proxy", "landing-page")
+            run(*new, "up", "-d", "--wait", "--no-deps", "torrent-client")
+            assert owners() == [project]
+            assert retained_state(new, env, password) == before
+            # Probe the disposable proxy even if the test host uses port 9091.
+            retired = subprocess.run([*new, "exec", "-T", "torrent-client", "curl", "--silent",
+                                      "--noproxy", "*", "--max-time", "5", "http://reverse-proxy:9091/"],
+                                     env=env, stdout=subprocess.DEVNULL)
+            assert retired.returncode == 7, f"Expected a connection refusal on the old listener, got {retired.returncode}"
+
+        cut_over_to_seedbox()
         check_access(address, project, password, plex_address, before[0])
         seed(new, env, "seed-in-place")
         check_plex()
@@ -338,7 +342,12 @@ def main():
         assert retained_state(old, env, password) == before
         check_owner_login(address, project, password, before[0], "/transmission/rpc", LEGACY_HOST)
         check_plex()
-        print("Handover and rollback each kept a single profile owner, the seeding info hash, "
+        # Repeat the explicit deployments using exactly the same files and environment.
+        cut_over_to_seedbox()
+        headers = check_owner_login(address, project, password, before[0])
+        check_retired_routes(address, headers)
+        check_plex()
+        print("Handover, rollback and retry each kept a single profile owner, the seeding info hash, "
               "both file checksums and the running Plex instance.")
 
 

@@ -15,7 +15,7 @@ Open **Seedbox** on the private Home Server landing page. The card opens `/seedb
 
 Use the deployment window in [#28](https://github.com/jrudavicius/home-server/issues/28). Torrent transfers and the private web interface pause during the handover. Plex can keep serving from `media`. The shared Komodo TOML also triggers change detection for entrypoint, observability and media.
 
-1. Before merging, pause the GitHub push deployment webhook, let the current procedure finish, and coordinate manual deployments. Save the deployed revision, its Compose files, startup script, private stack environments and Komodo definitions together outside the linked checkout. Stage the reviewed revision in a separate checkout on the Pi. From its root, run `test -r services/seedbox/check-handover.sh` before taking the old daemon offline. Use that checkout for steps 2 and 3.
+1. Before merging or retrying after rollback, pause the GitHub push deployment webhook, let the current procedure finish, and coordinate manual deployments. Save the deployed revision, its Compose files, startup script, private stack environments and Komodo definitions together outside the linked checkout. Stage the reviewed revision in a separate checkout on the Pi. From its root, run `test -r services/seedbox/check-handover.sh` before taking the old daemon offline. Use that checkout for steps 2 and 3.
 2. While the old client is running, record its mount sources with the command below. Match `/config`, `/run/secrets/transmission_user_password`, `/downloads` and `/watch` to the new stack’s settings. Use the existing owner login. Record the retained torrent list, a known completed torrent’s info hash and state, its relative filename and the output of `sha256sum` on that file. Check Plex playback or its `/identity` endpoint. Verify the [data disk](v1-technical-design.md#prepare-the-seedbox-directories), [SFTP export](sftp/README.md) and [Proton guard and bridges](../../host/portable/README.md) before proceeding.
 
    ```sh
@@ -33,10 +33,18 @@ Use the deployment window in [#28](https://github.com/jrudavicius/home-server/is
    docker stop --timeout 60 media-torrent-client
    docker rm media-torrent-client
    sh services/seedbox/check-handover.sh
+   docker ps -q | xargs -r docker inspect --format '{{range .Mounts}}{{println .Source $.Name}}{{end}}'
    ```
 
-4. With the reviewed revision on `main` and the procedure idle, manually sync `home-server-resources`. Check the `seedbox` stack’s populated profile, download and password paths against step 2. Run `home-server-deploy`. Entrypoint supplies the internal UI bridge, `media` owns Plex and the `seedbox` action starts the daemon. The pre-deploy check rejects a remaining old container, including a stopped one. For manual Compose, run the same check first and deploy from `services/seedbox/` with the matching private `.env`.
-5. Inspect `seedbox-torrent-client` with the same mount command. Confirm it is the only running container mounting the recorded profile, compare the authenticated list and info hash, and repeat the downloaded file’s checksum. Check seeding, the read-only SFTP copy, Plex and the host guard. Re-enable the webhook once the deployment and access checks succeed.
+   Continue only after the handover check succeeds and the list of running mounts has no entry for the profile source recorded in step 2.
+
+4. With the reviewed revision on `main` and the procedure idle, manually sync `home-server-resources`. Check the `seedbox` stack’s populated profile, download and password paths against step 2.
+
+   - **First cutover.** Run `home-server-deploy`. Entrypoint supplies the internal UI bridge before the separate Seedbox action starts the daemon.
+   - **Retry after rollback.** Komodo retains the previous deployment history. Its `DeployStackIfChanged` stages can succeed with identical files while the old listener is still active and the Seedbox container is absent. In Komodo, run **Deploy** (`DeployStack`) on `entrypoint` and wait for success. Then run **Deploy** on `seedbox`. Keep the webhook paused through step 5. [Komodo’s unchanged-files check](https://github.com/moghtech/komodo/blob/v2.3.3/bin/core/src/api/execute/stack.rs#L453-L465)
+   - **Manual Compose.** Deploy the reviewed `stacks/entrypoint/` first. From `services/seedbox/`, run `sh check-handover.sh && docker compose up -d` with the matching private environment.
+
+5. Inspect `seedbox-torrent-client` and repeat the running-mount check from step 3. Exactly one running container, `seedbox-torrent-client`, must own the recorded profile. Follow **Seedbox** from the private landing page, sign in at `/seedbox/`, refresh the retained list, and compare the info hash and file checksum. Verify the former hostname and listener are retired, then check seeding, the read-only SFTP copy, Plex and the host guard. Re-enable the webhook after the deployment and access checks pass.
 
 ## Roll back to media
 
@@ -49,6 +57,8 @@ Use the deployment window in [#28](https://github.com/jrudavicius/home-server/is
    ```
 
 3. Check that `media-torrent-client` alone owns the same profile. Verify the old private login, retained torrent and file checksum, Plex, SFTP and Proton protection. The proxy maps the private browser path to the daemon’s original internal RPC path, so rollback can reuse the current profile. Restore the matched Komodo definitions and Git deployment revision before resuming the webhook. Resource Sync retains extra resources, so keep the `seedbox` stack stopped while `media` owns the profile.
+
+For another cutover, repeat the [handover](#cut-over-from-media) from step 1 and use the explicit retry deployments in step 4.
 
 ## Live checks for #28
 

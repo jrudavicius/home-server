@@ -152,7 +152,7 @@ It runs unit tests and five isolated Docker smoke suites:
 - Grafana rules and dashboards with the default empty receiver.
 - The same Grafana rules with the Discord overlay, checking actual delivery to
   a local receiver after a synthetic fatal log.
-- Public webhook routing and private Seedbox access, including a media-to-Seedbox handover, stock browser upload, inspection, seeding and rollback.
+- Public webhook routing and private Seedbox access, including a media-to-Seedbox handover, stock browser upload, inspection, seeding, rollback and a second cutover with the same files.
 
 The configuration job also starts a disposable SFTP server. Both device keys must
 copy the completed file. The server must deny writes, access to incomplete files,
