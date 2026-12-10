@@ -15,7 +15,7 @@ Open **Seedbox** on the private Home Server landing page. The card opens `/seedb
 
 Use the deployment window in [#28](https://github.com/jrudavicius/home-server/issues/28). Torrent transfers and the private web interface pause during the handover. Plex can keep serving from `media`. The shared Komodo TOML also triggers change detection for entrypoint, observability and media.
 
-1. Before merging, pause the GitHub push deployment webhook, let the current procedure finish, and coordinate manual deployments. Save the deployed revision, its Compose files, startup script, private stack environments and Komodo definitions together outside the linked checkout. Rehearse rollback from that revision.
+1. Before merging, pause the GitHub push deployment webhook, let the current procedure finish, and coordinate manual deployments. Save the deployed revision, its Compose files, startup script, private stack environments and Komodo definitions together outside the linked checkout. Stage the reviewed revision in a separate checkout on the Pi. From its root, run `test -r services/seedbox/check-handover.sh` before taking the old daemon offline. Use that checkout for steps 2 and 3.
 2. While the old client is running, record its mount sources with the command below. Match `/config`, `/run/secrets/transmission_user_password`, `/downloads` and `/watch` to the new stack’s settings. Use the existing owner login. Record the retained torrent list, a known completed torrent’s info hash and state, its relative filename and the output of `sha256sum` on that file. Check Plex playback or its `/identity` endpoint. Verify the [data disk](v1-technical-design.md#prepare-the-seedbox-directories), [SFTP export](sftp/README.md) and [Proton guard and bridges](../../host/portable/README.md) before proceeding.
 
    ```sh
@@ -43,7 +43,7 @@ Use the deployment window in [#28](https://github.com/jrudavicius/home-server/is
      -f docker-compose.yml -f docker-compose.seedbox-v1.yml up -d --no-deps torrent-client
    ```
 
-3. Check that `media-torrent-client` alone owns the same profile. Verify the old private login, retained torrent and file checksum, Plex, SFTP and Proton protection. The proxy maps the new public-facing path to the daemon’s original internal RPC path, so rollback can reuse the current profile. Restore the matched Komodo definitions and Git deployment revision before resuming the webhook. Resource Sync retains extra resources, so keep the `seedbox` stack stopped while `media` owns the profile.
+3. Check that `media-torrent-client` alone owns the same profile. Verify the old private login, retained torrent and file checksum, Plex, SFTP and Proton protection. The proxy maps the private browser path to the daemon’s original internal RPC path, so rollback can reuse the current profile. Restore the matched Komodo definitions and Git deployment revision before resuming the webhook. Resource Sync retains extra resources, so keep the `seedbox` stack stopped while `media` owns the profile.
 
 ## Live checks for #28
 

@@ -15,8 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 def compose_config(directory):
     directory = ROOT / directory
     # Do not let an operator's shell override the committed example settings.
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("TRANSMISSION_", "PLEX_", "MEDIA_", "STORAGE_", "SEEDBOX_", "TRANSCODE_"))}
+    env = {key: value for key, value in os.environ.items() if key in ("PATH", "HOME", "TMPDIR")}
     # The credential template is deliberately empty; use a test-only username.
     env["TRANSMISSION_USERNAME"] = "test-only-user"
     result = subprocess.run(
@@ -43,6 +42,22 @@ class TransmissionNetworking(unittest.TestCase):
         self.assertNotIn("network_mode", self.tx)
         self.assertFalse(self.tx.get("depends_on"))
         self.assertNotIn("wireguard_config", self.seedbox.get("secrets", {}))
+
+    def test_seedbox_has_its_own_deployment_after_entrypoint_and_media(self):
+        procedures = tomllib.loads((ROOT / "komodo/procedures.toml").read_text())["procedure"]
+        deploy = next(p for p in procedures if p["name"] == "home-server-deploy")
+        stages = deploy["config"]["stage"]
+        positions = {}
+        for index, stage in enumerate(stages):
+            for entry in stage["executions"]:
+                action = entry["execution"]
+                if action["type"] == "DeployStackIfChanged":
+                    positions[action["params"]["stack"]] = index
+        seedbox = stages[positions["seedbox"]]
+        self.assertEqual(seedbox["name"], "seedbox")
+        self.assertEqual(len(seedbox["executions"]), 1)
+        self.assertLess(positions["entrypoint"], positions["seedbox"])
+        self.assertLess(positions["media"], positions["seedbox"])
 
     def test_seedbox_downloads_and_completed_export_use_the_seedbox_directory(self):
         variables = tomllib.loads((ROOT / "komodo/variables.toml").read_text())["variable"]

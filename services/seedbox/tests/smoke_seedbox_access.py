@@ -50,7 +50,7 @@ def authenticated_list(address, headers):
     return reply["result"]["torrents"]
 
 
-def check_upload(address, username, password, headers):
+def check_upload(address, username, password, headers, plex_address):
     # This private, single-piece torrent has no peers. Its loopback tracker
     # deliberately refuses the announce, giving the inspector a real result to show.
     tracker = "http://127.0.0.1:1/announce"
@@ -70,11 +70,14 @@ def check_upload(address, username, password, headers):
             page.goto(base)
             card = page.get_by_role("link", name=re.compile("Seedbox"))
             expect(card).to_have_attribute("href", "/seedbox/")
-            for name in ("Control plane", "Streaming server", "Reverse proxy", "Log dashboard"):
-                expect(page.get_by_role("link", name=re.compile(name))).to_have_attribute("href", re.compile("^http://"))
+            host = address.split(":")[0]
+            other_cards = {"Control plane": f"http://{host}:9120/", "Streaming server": f"http://{plex_address}/web",
+                           "Reverse proxy": base + "/dashboard/", "Log dashboard": f"http://{host}:3000/"}
+            for name, url in other_cards.items():
+                expect(page.get_by_role("link", name=re.compile(name))).to_have_attribute("href", url)
 
             requests, assets = [], []
-            page.on("request", lambda req: requests.append(req.url) if req.url.startswith("http") else None)
+            page.on("request", lambda req: requests.append(req.url))
 
             def asset(response):
                 kind = response.request.resource_type
@@ -97,6 +100,7 @@ def check_upload(address, username, password, headers):
                 page.reload()
             assert isinstance(refreshed.value.json()["result"]["torrents"], list)
             expect(page).to_have_url(base + "/seedbox/web/")
+            expect(page.locator("#torrent-list").get_by_text("retained-from-media", exact=True)).to_be_visible()
 
             page.get_by_role("button", name="Open torrent").click()
             dialog = page.get_by_role("dialog")
@@ -116,7 +120,7 @@ def check_upload(address, username, password, headers):
             tier = page.locator(".tier-list-row").filter(has=page.get_by_title(tracker, exact=True))
             expect(tier.locator(".tier-announce")).to_contain_text("Announce error:", timeout=30_000)
             expect(page).to_have_url(base + "/seedbox/web/")
-            assert all(url.startswith(base + "/seedbox/") for url in requests), requests
+            assert all(url.startswith(base + "/seedbox/") for url in requests if url.startswith("http")), requests
             assert all(200 <= status < 400 for _, status, _ in assets), assets
             assert any(k == "script" and "javascript" in mime for k, _, mime in assets), assets
             assert any(k == "stylesheet" and "text/css" in mime for k, _, mime in assets), assets
@@ -130,7 +134,7 @@ def check_upload(address, username, password, headers):
               "Inspector size, ratio, downloading state, tracker and announce result verified.")
 
 
-def check_access(address, username, password):
+def check_access(address, username, password, plex_address):
     for _ in range(60):
         try:
             status, _, _ = read_list(address, {})
@@ -145,15 +149,25 @@ def check_access(address, username, password):
     else:
         raise AssertionError("Transmission did not return its authentication challenge through Traefik")
 
+    connection = http.client.HTTPConnection(address, timeout=5)
+    try:
+        connection.request("GET", "/seedbox/web/")
+        challenge = connection.getresponse()
+        assert challenge.status == 401 and challenge.getheader("WWW-Authenticate", "").startswith("Basic ")
+        challenge.read()
+    finally:
+        connection.close()
+
     credentials = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
     headers = {"Authorization": f"Basic {credentials}"}
     authenticated_list(address, headers)
     print("Traefik returned 401 to the anonymous client and the torrent list to the signed-in owner.")
-    check_upload(address, username, password, headers)
+    check_upload(address, username, password, headers, plex_address)
+    check_retired_routes(address, headers)
 
 
-def check_retired_routes(address):
-    # Do not follow redirects. An old bookmark must never forward to the new UI.
+def check_retired_routes(address, headers):
+    # Try old bookmarks with valid owner credentials and session ID, without following redirects.
     connection = http.client.HTTPConnection(address, timeout=5)
     try:
         for host, paths in (
@@ -161,7 +175,12 @@ def check_retired_routes(address):
             ("transmission.home.arpa", ("/", "/transmission/web/", "/transmission/rpc", "/seedbox/")),
         ):
             for path in paths:
-                connection.request("POST" if path.endswith("rpc") else "GET", path, headers={"Host": host})
+                auth = {**headers, "Host": host}
+                if path.endswith("rpc"):
+                    body = {"jsonrpc": "2.0", "id": 1, "method": "torrent_get", "params": {"fields": ["name"]}}
+                    connection.request("POST", path, json.dumps(body), {**auth, "Content-Type": "application/json"})
+                else:
+                    connection.request("GET", path, headers=auth)
                 response = connection.getresponse()
                 response.read()
                 assert response.status in (404, 405) and not response.getheader("Location"), (host, path, response.status)
@@ -266,12 +285,19 @@ def main():
         run(*guard)
         check_plex()
 
-        run(*new, "up", "-d", "--wait", "--wait-timeout", "60", "torrent-client", "landing-page")
+        run(*new, "up", "-d", "--wait", "--wait-timeout", "60", "torrent-client", "reverse-proxy")
+        address = run(*new, "port", "reverse-proxy", "80")
+        # Probe the retired listener on the disposable proxy, even if the test host uses 9091.
+        retired = subprocess.run([*new, "exec", "-T", "torrent-client", "curl", "--silent",
+                                  "--noproxy", "*", "--max-time", "5", "http://reverse-proxy:9091/"],
+                                 env=env, stdout=subprocess.DEVNULL)
+        assert retired.returncode == 7, f"Expected a connection refusal on the old listener, got {retired.returncode}"
+        env["TRAEFIK_HTTP_PORT"] = address.split(":")[1]
+        env["PLEX_PORT"] = plex_address.split(":")[1]
+        run(*new, "up", "-d", "--wait", "--no-deps", "landing-page")
         assert owners() == [project]
         assert retained_state(new, env, password) == before
-        address = run(*new, "port", "reverse-proxy", "80")
-        check_access(address, project, password)
-        check_retired_routes(address)
+        check_access(address, project, password, plex_address)
         seed(new, env, "seed-in-place")
         check_plex()
 

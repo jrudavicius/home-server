@@ -187,7 +187,7 @@ Keep this file outside the checkout. Restrict it to the deployment account
 and the container user/root that reads it; use mode `600` where that ownership
 allows it. Compose mounts it as a secret. The Transmission password belongs
 in its file, not in a Komodo password variable. WireGuard credentials stay in
-root-only NetworkManager profiles on the Pi; the Seedbox uses the host’s Proton tunnel.
+root-only NetworkManager profiles on the Pi. The Seedbox uses the host’s Proton tunnel.
 
 `PLEX_CLAIM` is optional. For first-time setup, set it in
 `/srv/komodo/bootstrap.env`, rerun the root `up -d` command, and deploy `media`.
@@ -260,7 +260,6 @@ GRAFANA_PORT=3000
 GRAFANA_TRAEFIK_HOST=grafana.home.arpa
 KOMODO_PORT=9120
 KOMODO_TRAEFIK_HOST=komodo.home.arpa
-NGROK_INSPECT_PORT=4040
 PLEX_PORT=32400
 PLEX_TRAEFIK_HOST=plex.home.arpa
 ```
