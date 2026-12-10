@@ -23,7 +23,7 @@ OpenSSH requires root ownership and no group or other write permission on
 `/srv`, `/srv/sftp` and `/srv/sftp/seedbox`. Keep just the `complete`
 mountpoint inside this chroot. The mount unit checks that `/srv/storage` is a
 mount point and exports `/srv/storage/seedbox/complete`. Confirm that
-the completed directory exists on the [prepared Seedbox disk](../../docs/seedbox-v1-technical-notes.md#prepare-the-seedbox-directories)
+the completed directory exists on the [prepared Seedbox disk](../../services/seedbox/v1-technical-design.md#prepare-the-seedbox-directories)
 before starting the mount. If either storage setting differs on your host,
 edit the installed unit before enabling it. Set `ConditionPathIsMountPoint=`
 to the absolute value of `STORAGE_PATH`, and `What=` and `RequiresMountsFor=`

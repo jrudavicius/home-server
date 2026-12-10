@@ -45,7 +45,7 @@ root bootstrap stack.
 | `observability` | `log-store` | `observability-log-store` | Loki log storage and query API. |
 | `observability` | `log-collector` | `observability-log-collector` | Alloy Docker log collector. |
 | `media` | `streaming-server` | `media-streaming-server` | Plex Media Server. |
-| `media` | `torrent-client` | `media-torrent-client` | Transmission torrent client. |
+| `media` | `torrent-client` | `media-torrent-client` | Transmission torrent client. [Seedbox service guide](services/seedbox/README.md) |
 | `openbao` | `server` | `openbao-server` | Private HTTPS secrets service with persistent Raft storage. |
 | `openbao-backup` | `agent`, `snapshot` | `openbao-backup-agent` and a one-off job | Certificate-authenticated OpenBao Agent and scheduled Raft backups. |
 | `public-access` | `tunnel` | `public-access-tunnel` | Stopped ngrok rollback option; excluded from routine deployments. |
@@ -292,7 +292,7 @@ TRANSMISSION_CONFIG_PATH=/srv/server/config/transmission-v1
 Use `STORAGE_PATH` for the Home Server’s mounted data HDD. Transmission stores
 partial and completed downloads under `SEEDBOX_PATH`, which resolves to
 `/srv/storage/seedbox` on the Pi. Before deploying Transmission,
-[prepare the Seedbox directories](docs/seedbox-v1-technical-notes.md#prepare-the-seedbox-directories).
+[prepare the Seedbox directories](services/seedbox/v1-technical-design.md#prepare-the-seedbox-directories).
 
 Create a `.env` file next to `stacks/observability/docker-compose.yml` for
 local manual testing of the observability stack:
@@ -643,7 +643,7 @@ cd stacks/entrypoint
 docker compose up -d
 ```
 
-For a manual deployment, prepare the [Seedbox directories](docs/seedbox-v1-technical-notes.md#prepare-the-seedbox-directories)
+For a manual deployment, prepare the [Seedbox directories](services/seedbox/v1-technical-design.md#prepare-the-seedbox-directories)
 and verify the [host guard and Transmission networks](host/portable/README.md).
 With the entrypoint stack running, start media during the agreed deployment window.
 
