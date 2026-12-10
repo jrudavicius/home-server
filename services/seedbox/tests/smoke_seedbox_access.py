@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import tempfile
 import time
@@ -238,14 +239,19 @@ def main():
 
     stacks = tomllib.loads((ROOT / "komodo/stacks.toml").read_text())["stack"]
     stack = next(s["config"] for s in stacks if s["name"] == "seedbox")
-    new = compose(ROOT / stack["run_directory"], project, stack["file_paths"])
+    stack_directory = ROOT / stack["run_directory"]
+    new = compose(stack_directory, project, stack["file_paths"])
     service = json.loads(run(*new, "config", "--format", "json"))["services"]["torrent-client"]
     env["SEEDBOX_BACKEND_ALIAS"] = service["container_name"]
     old = compose(previous, old_project, ["docker-compose.yml", "docker-compose.seedbox-v1.yml"])
     overlay = ["-f", str(FIXTURES / "seedbox-access.yml")]
     old += [*overlay, "-f", str(FIXTURES / "legacy-plex.yml")]
     new += overlay
-    guard = ["sh", str(SERVICE / "check-handover.sh"), old_project]
+
+    def check_handover(expected_status):
+        command = [*shlex.split(stack["pre_deploy"]["command"]), old_project]
+        result = subprocess.run(command, cwd=stack_directory, env=env)
+        assert result.returncode == expected_status, (command, result.returncode, expected_status)
 
     def owners():
         return run("docker", "ps", "--filter", f"volume={project}-profile",
@@ -278,11 +284,12 @@ def main():
         seed(old, env, "retained-from-media")
         before = retained_state(old, env, password)
         check_plex()
-        assert subprocess.run(guard, env=env).returncode == 1
+        check_handover(1)
         run(*old, "stop", "torrent-client")
-        assert owners() == [] and subprocess.run(guard, env=env).returncode == 1
+        assert owners() == []
+        check_handover(1)
         run(*old, "rm", "-f", "torrent-client")
-        run(*guard)
+        check_handover(0)
         check_plex()
 
         run(*new, "up", "-d", "--wait", "--wait-timeout", "60", "torrent-client", "reverse-proxy")
