@@ -23,7 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Completed Seedbox downloads over read-only SFTP
-        run: python3 tests/smoke_seedbox_sftp.py
+        run: python3 services/seedbox/tests/smoke_seedbox_sftp.py
       - name: Validate TOML, JSON, Compose, and references
         run: python3 scripts/validate_config.py
       - name: Verify the iPhone and Mac routes through Netcup in isolated namespaces
@@ -34,7 +34,9 @@ jobs:
           fi
           sudo python3 host/portable/test_iphone_route.py
       - name: Run unit tests
-        run: python3 -m unittest discover -s tests -v
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 -m unittest discover -s services/seedbox/tests -v
       - name: Test the Proton firewall in isolated network namespaces
         run: |
           if ! command -v nft >/dev/null; then
@@ -70,12 +72,20 @@ jobs:
       - name: Public webhook boundary
         if: matrix.suite == 'private-access'
         run: python3 tests/smoke_private_access.py
-      - name: Seedbox owner sign-in, torrent upload and inspection
+      - name: Check out the media stack used before the Seedbox cutover
+        if: matrix.suite == 'private-access'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 534c0f301e10505e43f7b8a3ecdb61672a32df44
+          path: previous-release
+          sparse-checkout: stacks/media
+          persist-credentials: false
+      - name: Seedbox handover, private browser access and seeding
         if: matrix.suite == 'private-access'
         run: |
           python3 -m venv "$RUNNER_TEMP/seedbox-web"
           "$RUNNER_TEMP/seedbox-web/bin/pip" install playwright==1.65.3 torf==4.3.1
-          "$RUNNER_TEMP/seedbox-web/bin/python" tests/smoke_seedbox_access.py
+          "$RUNNER_TEMP/seedbox-web/bin/python" services/seedbox/tests/smoke_seedbox_access.py previous-release/stacks/media
       - name: OpenBao deployment, credential rotation and snapshot recovery
         if: matrix.suite == 'openbao'
         run: python3 tests/smoke_openbao.py

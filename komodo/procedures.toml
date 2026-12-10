@@ -35,6 +35,12 @@ executions = [
 ]
 
 [[procedure.config.stage]]
+name = "seedbox"
+executions = [
+  { execution.type = "DeployStackIfChanged", execution.params.stack = "seedbox" },
+]
+
+[[procedure.config.stage]]
 name = "Deploy OpenBao"
 executions = [
   { execution.type = "DeployStackIfChanged", execution.params.stack = "openbao" },

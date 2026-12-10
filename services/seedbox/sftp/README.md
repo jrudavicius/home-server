@@ -16,14 +16,14 @@ sudo useradd --system --user-group --no-create-home --home-dir / \
   --shell /usr/sbin/nologin --password '*' seedbox-files
 sudo install -d -o root -g root -m 0755 /etc/ssh/seedbox-files /srv/sftp/seedbox/complete
 sudo install -o root -g root -m 0644 mac.pub iphone.pub /etc/ssh/seedbox-files/
-sudo install -o root -g root -m 0644 host/seedbox-sftp/srv-sftp-seedbox-complete.mount /etc/systemd/system/
+sudo install -o root -g root -m 0644 services/seedbox/sftp/srv-sftp-seedbox-complete.mount /etc/systemd/system/
 ```
 
 OpenSSH requires root ownership and no group or other write permission on
 `/srv`, `/srv/sftp` and `/srv/sftp/seedbox`. Keep just the `complete`
 mountpoint inside this chroot. The mount unit checks that `/srv/storage` is a
 mount point and exports `/srv/storage/seedbox/complete`. Confirm that
-the completed directory exists on the [prepared Seedbox disk](../../services/seedbox/v1-technical-design.md#prepare-the-seedbox-directories)
+the completed directory exists on the [prepared Seedbox disk](../v1-technical-design.md#prepare-the-seedbox-directories)
 before starting the mount. If either storage setting differs on your host,
 edit the installed unit before enabling it. Set `ConditionPathIsMountPoint=`
 to the absolute value of `STORAGE_PATH`, and `What=` and `RequiresMountsFor=`
@@ -50,7 +50,7 @@ Netcup connection addresses to check the effective settings before reloading
 the existing SSH service. The addresses below are examples.
 
 ```sh
-sudo install -o root -g root -m 0644 host/seedbox-sftp/00-seedbox-sftp.conf /etc/ssh/sshd_config.d/
+sudo install -o root -g root -m 0644 services/seedbox/sftp/00-seedbox-sftp.conf /etc/ssh/sshd_config.d/
 sudo /usr/sbin/sshd -t
 for route in 'addr=192.168.88.20,laddr=192.168.88.250' 'addr=10.77.77.3,laddr=10.77.77.2'; do
   sudo /usr/sbin/sshd -T -C "user=seedbox-files,host=mac,lport=22,$route" |

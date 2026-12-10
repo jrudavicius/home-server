@@ -1,0 +1,9 @@
+# Keep the previous media project's real Plex running throughout the handover.
+services:
+  streaming-server:
+    container_name: !reset null
+    ports: !override ["127.0.0.1::32400"]
+    volumes:
+      - /config
+      - /transcode
+      - /data

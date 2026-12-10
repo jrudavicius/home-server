@@ -37,7 +37,6 @@ ENTRYPOINT_KOMODO_URL=
 ENTRYPOINT_PLEX_URL=
 ENTRYPOINT_GRAFANA_URL=
 ENTRYPOINT_TRAEFIK_URL=
-ENTRYPOINT_TRANSMISSION_URL=
 
 GRAFANA_PORT=3000
 GRAFANA_TRAEFIK_HOST=grafana.home.arpa
@@ -45,8 +44,6 @@ KOMODO_PORT=9120
 KOMODO_TRAEFIK_HOST=komodo.home.arpa
 PLEX_PORT=32400
 PLEX_TRAEFIK_HOST=plex.home.arpa
-TRANSMISSION_WEB_PORT=9091
-TRANSMISSION_TRAEFIK_HOST=transmission.home.arpa
 """
 
 [[stack]]
@@ -98,8 +95,8 @@ DOCKER_SOCKET_PATH=/var/run/docker.sock
 
 [[stack]]
 name = "media"
-description = "Plex and Transmission with Proton egress enforced by the portable Pi's host firewall."
-tags = ["media-services", "vpn", "home"]
+description = "Plex Media Server."
+tags = ["media-services", "home"]
 deploy = false
 
 [stack.config]
@@ -107,12 +104,11 @@ server = "home-server"
 files_on_host = false
 linked_repo = "home-server"
 run_directory = "stacks/media"
-file_paths = ["docker-compose.yml", "docker-compose.seedbox-v1.yml"]
+file_paths = ["docker-compose.yml"]
 config_files = [
   { path = "../../komodo/stacks.toml", requires = "Redeploy" },
   { path = "../../komodo/variables.toml", requires = "Redeploy" },
   { path = "../../komodo/repos.toml", requires = "Redeploy" },
-  { path = "seedbox/start.sh", services = ["torrent-client"], requires = "Restart" },
 ]
 project_name = "media"
 send_alerts = true
@@ -126,13 +122,39 @@ PLEX_CLAIM=[[PLEX_CLAIM]]
 PLEX_CONFIG_PATH=[[PLEX_CONFIG_PATH]]
 TRANSCODE_PATH=[[TRANSCODE_PATH]]
 MEDIA_PATH=[[MEDIA_PATH]]
+"""
 
+[[stack]]
+name = "seedbox"
+description = "Seedbox with Transmission and Proton-protected torrent traffic."
+tags = ["seedbox", "vpn", "home"]
+deploy = false
+
+[stack.config]
+server = "home-server"
+files_on_host = false
+linked_repo = "home-server"
+run_directory = "services/seedbox"
+file_paths = ["docker-compose.yml"]
+config_files = [
+  { path = "../../komodo/stacks.toml", requires = "Redeploy" },
+  { path = "../../komodo/variables.toml", requires = "Redeploy" },
+  { path = "../../komodo/repos.toml", requires = "Redeploy" },
+  { path = "check-handover.sh", requires = "Redeploy" },
+  { path = "start.sh", services = ["torrent-client"], requires = "Restart" },
+]
+project_name = "seedbox"
+pre_deploy.command = "sh check-handover.sh"
+send_alerts = true
+auto_pull = true
+webhook_enabled = false
+webhook_force_deploy = false
+environment = """
 STORAGE_PATH=[[STORAGE_PATH]]
 SEEDBOX_PATH=[[STORAGE_PATH]]/seedbox
 TRANSMISSION_DNS=[[TRANSMISSION_DNS]]
 
 TRANSMISSION_PEER_PORT=51413
-TRANSMISSION_TRAEFIK_HOST=transmission.home.arpa
 TRANSMISSION_USERNAME=[[TRANSMISSION_USERNAME]]
 TRANSMISSION_CONFIG_PATH=[[TRANSMISSION_CONFIG_PATH]]
 TRANSMISSION_USER_PASSWORD_FILE=[[TRANSMISSION_USER_PASSWORD_FILE]]

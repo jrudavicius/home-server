@@ -1,0 +1,59 @@
+name: seedbox
+
+services:
+  torrent-client:
+    container_name: seedbox-torrent-client
+    image: lscr.io/linuxserver/transmission:4.1.4-r0-ls372@sha256:dcb8d17da64dbcdcb3662a3dbaa491d864d0f3eb6f8c0701244a25a61abf0da9
+    entrypoint: ["/bin/sh", "/seedbox/start.sh"]
+    restart: unless-stopped
+    # Provision only after the Pi's host VPN guard passes its acceptance checks.
+    # A bridge keeps egress inside the host firewall on either home's subnet.
+    networks:
+      transmission_vpn:
+        gw_priority: 1
+      transmission_ui: {}
+    dns:
+      - ${TRANSMISSION_DNS:?Set TRANSMISSION_DNS to the Proton tunnel DNS address}
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv6.conf.default.disable_ipv6: "1"
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Vilnius
+      - USER=${TRANSMISSION_USERNAME:?Set TRANSMISSION_USERNAME}
+      - FILE__PASS=/run/secrets/transmission_user_password
+      - PEERPORT=${TRANSMISSION_PEER_PORT:-51413}
+    volumes:
+      - ./start.sh:/seedbox/start.sh:ro
+      - type: bind
+        source: ${TRANSMISSION_CONFIG_PATH:?Set TRANSMISSION_CONFIG_PATH}
+        target: /config
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${SEEDBOX_PATH:?Set SEEDBOX_PATH}
+        target: /downloads
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${SEEDBOX_PATH:?Set SEEDBOX_PATH}/watch
+        target: /watch
+        bind:
+          create_host_path: false
+    secrets:
+      - transmission_user_password
+
+secrets:
+  transmission_user_password:
+    file: ${TRANSMISSION_USER_PASSWORD_FILE:?Set TRANSMISSION_USER_PASSWORD_FILE}
+
+networks:
+  # Provisioned on the Pi after its VPN guard; see host/portable/README.md.
+  transmission_vpn:
+    external: true
+    name: transmission_vpn
+  # Internal bridge owned by the entrypoint stack, with no internet gateway.
+  transmission_ui:
+    external: true
+    name: transmission_ui

@@ -1,0 +1,44 @@
+# Both projects use the same disposable state and isolated bridges.
+services:
+  torrent-client:
+    container_name: !reset null
+    networks:
+      transmission_ui:
+        aliases:
+          - ${SEEDBOX_BACKEND_ALIAS:?Set the production backend name}
+    volumes:
+      - profile:/config
+      - downloads:/downloads
+      - watch:/watch
+  reverse-proxy:
+    extends:
+      file: ${ENTRYPOINT_COMPOSE}
+      service: reverse-proxy
+    container_name: ${SEEDBOX_TEST_ID}-proxy
+    ports: !override ["127.0.0.1::80"]
+  landing-page:
+    extends:
+      file: ${ENTRYPOINT_COMPOSE}
+      service: landing-page
+    container_name: ${SEEDBOX_TEST_ID}-landing
+    networks:
+      default:
+        aliases: [entrypoint-landing-page]
+
+networks: !override
+  default: {}
+  transmission_ui:
+    internal: true
+  transmission_vpn:
+    internal: true
+
+volumes:
+  profile:
+    external: true
+    name: ${SEEDBOX_TEST_ID}-profile
+  downloads:
+    external: true
+    name: ${SEEDBOX_TEST_ID}-downloads
+  watch:
+    external: true
+    name: ${SEEDBOX_TEST_ID}-watch

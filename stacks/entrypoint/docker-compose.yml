@@ -8,7 +8,6 @@ services:
     command:
       - --api.dashboard=true
       - --entrypoints.web.address=:80
-      - --entrypoints.torrent-client.address=:9091
       - --entrypoints.github-webhook.address=:9121
       - --providers.file.filename=/etc/traefik/dynamic/dynamic.yml
       - --providers.file.watch=true
@@ -18,10 +17,8 @@ services:
       KOMODO_TRAEFIK_HOST: ${KOMODO_TRAEFIK_HOST:-komodo.home.arpa}
       PLEX_TRAEFIK_HOST: ${PLEX_TRAEFIK_HOST:-plex.home.arpa}
       GRAFANA_TRAEFIK_HOST: ${GRAFANA_TRAEFIK_HOST:-grafana.home.arpa}
-      TRANSMISSION_TRAEFIK_HOST: ${TRANSMISSION_TRAEFIK_HOST:-transmission.home.arpa}
     ports:
       - "${TRAEFIK_HTTP_PORT:-80}:80"
-      - "${TRANSMISSION_WEB_PORT:-9091}:9091"
     networks:
       - default
       - transmission_ui
@@ -42,7 +39,6 @@ services:
       ENTRYPOINT_PLEX_URL: ${ENTRYPOINT_PLEX_URL:-}
       ENTRYPOINT_GRAFANA_URL: ${ENTRYPOINT_GRAFANA_URL:-}
       ENTRYPOINT_TRAEFIK_URL: ${ENTRYPOINT_TRAEFIK_URL:-}
-      ENTRYPOINT_TRANSMISSION_URL: ${ENTRYPOINT_TRANSMISSION_URL:-}
       GRAFANA_PORT: ${GRAFANA_PORT:-3000}
       GRAFANA_TRAEFIK_HOST: ${GRAFANA_TRAEFIK_HOST:-grafana.home.arpa}
       KOMODO_PORT: ${KOMODO_PORT:-9120}
@@ -51,8 +47,6 @@ services:
       PLEX_TRAEFIK_HOST: ${PLEX_TRAEFIK_HOST:-plex.home.arpa}
       TRAEFIK_HTTP_PORT: ${TRAEFIK_HTTP_PORT:-80}
       TRAEFIK_DASHBOARD_HOST: ${TRAEFIK_DASHBOARD_HOST:-traefik.home.arpa}
-      TRANSMISSION_WEB_PORT: ${TRANSMISSION_WEB_PORT:-9091}
-      TRANSMISSION_TRAEFIK_HOST: ${TRANSMISSION_TRAEFIK_HOST:-transmission.home.arpa}
     volumes:
       - ./entrypoint/index.html.template:/etc/nginx/templates/index.html.template:ro
 

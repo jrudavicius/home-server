@@ -96,8 +96,8 @@ SSH session and arrange a timed rollback before activating the guard or routes.
    docker network create --driver bridge --ipv6=false transmission_vpn
    ```
 
-   Pin the media deployment to the reviewed portable revision before deploying
-   the changed Compose. Preserve its environment, password and volumes. Keep the
+   Use the [Seedbox cutover order](../../services/seedbox/README.md#cut-over-from-media)
+   to transfer the existing profile, password and downloads. Keep the
    existing internal `transmission_ui` bridge. Remove the old empty
    `transmission_lan` macvlan only after the new deployment is verified.
 9. Set both VPN profiles to autoconnect and enable the guard unit. Reboot and
@@ -114,7 +114,7 @@ With the Mac Netcup VPN connected:
 | SSH | `manager@10.77.77.2` |
 | Landing page | `http://10.77.77.2/` |
 | Komodo | `http://10.77.77.2:9120` |
-| Transmission | `http://10.77.77.2:9091` |
+| Seedbox | `http://10.77.77.2/seedbox/` |
 | Grafana | `http://10.77.77.2:3000` |
 | Plex | `http://10.77.77.2:32400/web` |
 
