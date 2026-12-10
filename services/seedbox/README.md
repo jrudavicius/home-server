@@ -6,7 +6,7 @@ Open **Seedbox** on the private Home Server landing page. The card opens `/seedb
 | --- | --- |
 | Deploy the `seedbox` project | [Compose](docker-compose.yml), [example environment](.env.example), [handover check](check-handover.sh), [torrent client startup](start.sh) |
 | Configure the Pi’s file account | [SFTP setup, sshd configuration and mount unit](sftp/) |
-| Verify the service | [Browser and stack handover](tests/smoke_seedbox_access.py), [SFTP access](tests/smoke_seedbox_sftp.py), [Compose network checks](tests/test_torrent_client_network.py), [disposable fixtures and seeding check](tests/fixtures/) |
+| Verify the service | [Browser and stack handover](tests/smoke_seedbox_access.py), [SFTP access](tests/smoke_seedbox_sftp.py), [Compose network checks](tests/test_transmission_network.py), [disposable fixtures and seeding check](tests/fixtures/) |
 | Deploy through Komodo | [Stack definitions](../../komodo/stacks.toml), [deployment procedure](../../komodo/procedures.toml), [mounts and Proton DNS](../../komodo/variables.toml) |
 | Trace browser and torrent traffic | [Landing page](../../stacks/entrypoint/entrypoint/index.html.template), [Traefik routes](../../stacks/entrypoint/traefik/dynamic.yml), [host firewall](../../host/portable/network.py), [network setup](../../host/portable/README.md) |
 | Run CI | [Workflow](../../.github/workflows/validate.yml), [local checks](../../docs/operations.md#ci-and-local-verification) |

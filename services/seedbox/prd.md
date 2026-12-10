@@ -14,6 +14,8 @@ For terms such as *torrent file*, *downloaded content*, and *torrent ratio*, see
 
 ## Confirmed product scope
 
+Home Server labels and documentation use **Seedbox** for the capability and **torrent client** for the software role. Product-specific information can use the selected product’s name.
+
 V1 serves one owner. The owner can find **Seedbox** on the Home Server landing page, deploy it independently of Plex, and find its documentation and configuration together. They can add a `.torrent` file from any tracker in a browser and follow its progress from downloading to seeding.
 
 | Workflow | On the home network | Away from home |
