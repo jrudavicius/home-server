@@ -61,6 +61,8 @@ def main():
     assert session["download_dir"] == str(COMPLETE)
     assert session["seed_ratio_limited"] is False
     assert session["idle_seeding_limit_enabled"] is False
+    assert session["peer_port_random_on_start"] is False
+    assert session["port_forwarding_enabled"] is False
 
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), WebSeed) as seed:
         source = Path(tmp, NAME)

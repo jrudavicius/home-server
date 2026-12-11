@@ -142,6 +142,7 @@ config_files = [
   { path = "../../komodo/variables.toml", requires = "Redeploy" },
   { path = "../../komodo/repos.toml", requires = "Redeploy" },
   { path = "start.sh", services = ["torrent-client"], requires = "Restart" },
+  { path = "sync-peer-port.py", services = ["torrent-client"], requires = "Redeploy" },
 ]
 project_name = "seedbox"
 # Resource Sync applies partial updates; explicitly clear any stored hook.
@@ -155,7 +156,6 @@ STORAGE_PATH=[[STORAGE_PATH]]
 SEEDBOX_PATH=[[STORAGE_PATH]]/seedbox
 TORRENT_CLIENT_DNS=[[TORRENT_CLIENT_DNS]]
 
-TORRENT_CLIENT_PEER_PORT=51413
 TORRENT_CLIENT_USERNAME=[[TORRENT_CLIENT_USERNAME]]
 TORRENT_CLIENT_CONFIG_PATH=[[TORRENT_CLIENT_CONFIG_PATH]]
 TORRENT_CLIENT_USER_PASSWORD_FILE=[[TORRENT_CLIENT_USER_PASSWORD_FILE]]

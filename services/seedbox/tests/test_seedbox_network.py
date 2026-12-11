@@ -106,6 +106,7 @@ class SeedboxNetworking(unittest.TestCase):
         self.assertNotIn("mac_address", egress)
         self.assertGreater(egress["gw_priority"], self.client["networks"]["seedbox_ui"].get("gw_priority", 0))
         self.assertFalse(self.client.get("ports"))
+        self.assertNotIn("PEERPORT", self.client["environment"])
 
     def test_networks_must_exist_before_torrent_client_starts(self):
         for name in ("seedbox_vpn", "seedbox_ui"):

@@ -114,6 +114,15 @@ def render(config, lans):
     set uplinks {{ type ifname; elements = {{ {uplinks} }}; }}
     set lan4 {{ type ipv4_addr; flags interval; {lan_elements} }}
     set management4 {{ type ipv4_addr; elements = {{ {clients} }}; }}
+    set seedbox_port {{ type inet_service; flags timeout; }}
+    chain seedbox_dnat {{
+        type nat hook prerouting priority dstnat - 1; policy accept;
+    }}
+    chain seedbox_forward {{}}
+    chain proton_input {{
+        type filter hook input priority -10; policy accept;
+        iifname {proton} meta l4proto {{ tcp, udp }} ct state new ct direction original drop
+    }}
     chain output {{
         type filter hook output priority -10; policy drop;
         oifname "lo" accept
@@ -130,6 +139,9 @@ def render(config, lans):
     chain forward {{
         type filter hook forward priority -10; policy drop;
         oifname @uplinks meta l4proto {{ tcp, udp }} th dport 53 counter drop
+        jump seedbox_forward
+        # A retired peer DNAT must never fall through to the established exceptions.
+        ct mark & 0x40000000 != 0 counter drop
 {chr(10).join(forwards)}
         counter drop
     }}
