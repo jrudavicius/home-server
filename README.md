@@ -28,6 +28,8 @@ dedicated public IP and rollback to the retained ngrok configuration.
 
 ## Services
 
+The [Home Server service catalog](docs/service-catalog.md) maps personal and platform services to their tools and supporting infrastructure. The table below lists the Compose services used in deployment.
+
 Service names describe their role, and every container uses `<stack>-<service>`.
 The Compose project name matches the stack name, including `management` for the
 root bootstrap stack.
