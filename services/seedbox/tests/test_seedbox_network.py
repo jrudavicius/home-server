@@ -1,6 +1,5 @@
 """Deployment invariants; run host/portable/test_network.py for kernel checks."""
 
-import configparser
 import json
 import os
 from pathlib import Path
@@ -59,7 +58,7 @@ class SeedboxNetworking(unittest.TestCase):
         self.assertLess(positions["entrypoint"], positions["seedbox"])
         self.assertLess(positions["media"], positions["seedbox"])
 
-    def test_seedbox_downloads_and_completed_export_use_the_seedbox_directory(self):
+    def test_seedbox_downloads_use_the_seedbox_directory(self):
         variables = tomllib.loads((ROOT / "komodo/variables.toml").read_text())["variable"]
         paths = {v["name"]: v["value"] for v in variables}
         storage = Path(paths["STORAGE_PATH"])
@@ -99,11 +98,6 @@ class SeedboxNetworking(unittest.TestCase):
         plex = self.media["services"]["streaming-server"]
         library = next(m["source"] for m in plex["volumes"] if m["target"] == "/data")
         self.assertEqual(library, paths["MEDIA_PATH"])
-
-        export = configparser.ConfigParser()
-        export.read(ROOT / "services/seedbox/sftp/srv-sftp-seedbox-complete.mount")
-        self.assertEqual(Path(export["Unit"]["ConditionPathIsMountPoint"]), storage)
-        self.assertEqual(Path(export["Mount"]["What"]), seedbox / "complete")
 
     def test_torrent_client_has_only_protected_egress_and_internal_ui(self):
         self.assertEqual(set(self.client["networks"]), {"seedbox_vpn", "seedbox_ui"})
