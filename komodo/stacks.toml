@@ -144,6 +144,8 @@ config_files = [
   { path = "start.sh", services = ["torrent-client"], requires = "Restart" },
 ]
 project_name = "seedbox"
+# Resource Sync applies partial updates; explicitly clear any stored hook.
+pre_deploy.command = ""
 send_alerts = true
 auto_pull = true
 webhook_enabled = false
