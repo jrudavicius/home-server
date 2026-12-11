@@ -17,12 +17,12 @@ services:
       KOMODO_TRAEFIK_HOST: ${KOMODO_TRAEFIK_HOST:-komodo.home.arpa}
       PLEX_TRAEFIK_HOST: ${PLEX_TRAEFIK_HOST:-plex.home.arpa}
       GRAFANA_TRAEFIK_HOST: ${GRAFANA_TRAEFIK_HOST:-grafana.home.arpa}
-      TRANSMISSION_TRAEFIK_HOST: ${TRANSMISSION_TRAEFIK_HOST:-transmission.home.arpa}
+      ENTRYPOINT_BLOCKED_HOST: ${ENTRYPOINT_BLOCKED_HOST:-transmission.home.arpa}
     ports:
       - "${TRAEFIK_HTTP_PORT:-80}:80"
     networks:
       - default
-      - transmission_ui
+      - seedbox_ui
     volumes:
       - ./traefik/dynamic.yml:/etc/traefik/dynamic/dynamic.yml:ro
 
@@ -55,8 +55,8 @@ networks:
   default:
     external: true
     name: portainer_network
-  transmission_ui:
-    name: transmission_ui
+  seedbox_ui:
+    name: seedbox_ui
     driver: bridge
     internal: true
     enable_ipv6: false

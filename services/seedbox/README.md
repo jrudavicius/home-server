@@ -4,64 +4,44 @@ Open **Seedbox** on the private Home Server landing page. The card opens `/seedb
 
 | Task | Files |
 | --- | --- |
-| Deploy the `seedbox` project | [Compose](docker-compose.yml), [example environment](.env.example), [handover check](check-handover.sh), [torrent client startup](start.sh) |
+| Deploy the `seedbox` project | [Compose](docker-compose.yml), [example environment](.env.example), [torrent client startup](start.sh) |
 | Configure the Pi’s file account | [SFTP setup, sshd configuration and mount unit](sftp/) |
-| Verify the service | [Browser and stack handover](tests/smoke_seedbox_access.py), [SFTP access](tests/smoke_seedbox_sftp.py), [Compose network checks](tests/test_transmission_network.py), [disposable fixtures and seeding check](tests/fixtures/) |
+| Verify the service | [Fresh browser access and seeding](tests/smoke_seedbox_access.py), [SFTP access](tests/smoke_seedbox_sftp.py), [Compose network checks](tests/test_seedbox_network.py), [disposable fixtures and seeding check](tests/fixtures/) |
 | Deploy through Komodo | [Stack definitions](../../komodo/stacks.toml), [deployment procedure](../../komodo/procedures.toml), [mounts and Proton DNS](../../komodo/variables.toml) |
 | Trace browser and torrent traffic | [Landing page](../../stacks/entrypoint/entrypoint/index.html.template), [Traefik routes](../../stacks/entrypoint/traefik/dynamic.yml), [host firewall](../../host/portable/network.py), [network setup](../../host/portable/README.md) |
 | Run CI | [Workflow](../../.github/workflows/validate.yml), [local checks](../../docs/operations.md#ci-and-local-verification) |
 
-## Cut over from media
+## Provision and deploy v1
 
-Use the deployment window in [#28](https://github.com/jrudavicius/home-server/issues/28). Torrent transfers and the private web interface pause during the handover. Plex can keep serving from `media`. The shared Komodo TOML also triggers change detection for entrypoint, observability and media.
+The live installation uses earlier names. Before deploying this version, provision the v1 settings below. There are no pre-v1 aliases or profile migration steps. The password file is separate from the writable client profile. [Naming contract](v1-technical-design.md#v1-naming)
 
-1. Before merging or retrying after rollback, pause the GitHub push deployment webhook, let the current procedure finish, and coordinate manual deployments. Save the deployed revision, its Compose files, startup script, private stack environments and Komodo definitions together outside the linked checkout. Stage the reviewed revision in a separate checkout on the Pi. From its root, run `test -r services/seedbox/check-handover.sh` before taking the old daemon offline. Use that checkout for steps 2 and 3.
-2. While the old client is running, record its mount sources with the command below. Match `/config`, `/run/secrets/transmission_user_password`, `/downloads` and `/watch` to the new stack’s settings. Use the existing owner login. Record the retained torrent list, a known completed torrent’s info hash and state, its relative filename and the output of `sha256sum` on that file. Check Plex playback or its `/identity` endpoint. Verify the [data disk](v1-technical-design.md#prepare-the-seedbox-directories), [SFTP export](sftp/README.md) and [Proton guard and bridges](../../host/portable/README.md) before proceeding.
+| Setting | Default or source |
+| --- | --- |
+| `TORRENT_CLIENT_USERNAME` | Owner username in the private root `bootstrap.env`; rendered as a Komodo Core secret |
+| `TORRENT_CLIENT_CONFIG_PATH` | Empty initial profile directory at `/srv/server/config/torrent-client` |
+| `TORRENT_CLIENT_USER_PASSWORD_FILE` | Restricted password file at `/srv/server/secrets/torrent-client/torrent_client_user_password.txt` |
+| `TORRENT_CLIENT_DNS` | Proton tunnel resolver, default `10.2.0.1` |
+| `TORRENT_CLIENT_PEER_PORT` | `51413`; no host port is published |
+| `ENTRYPOINT_BLOCKED_HOST` | Additional private-proxy hostname to reject, default `transmission.home.arpa`; the default hostname is always rejected |
+| `SEEDBOX_PATH` | Data HDD directory, default `/srv/storage/seedbox` |
 
-   ```sh
-   docker inspect --format '{{range .Mounts}}{{println .Destination .Source}}{{end}}' media-torrent-client
-   PREVIOUS_MEDIA_PROJECT=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' media-torrent-client)
-   ```
+1. Arrange the deployment window in [#28](https://github.com/jrudavicius/home-server/issues/28). A push to `main` can trigger `home-server-deploy`, so keep that trigger paused until the v1 configuration is provisioned. Finish any active deployment before preparing the reviewed revision. Merge and live deployment require the owner's explicit instruction.
+2. Prepare and verify the [data HDD and download directories](v1-technical-design.md#prepare-the-seedbox-directories), the empty profile directory, and the password file. Set `TORRENT_CLIENT_USERNAME` in `/srv/komodo/bootstrap.env`. Keep the password file outside both the checkout and profile, readable only by the deployment account and container root (mode `600` where ownership allows). Compose mounts it read-only at `/run/secrets/torrent_client_user_password`.
+3. Install and verify the [host Proton guard](../../host/portable/README.md), including denial before the Proton route exists and after it is lost. Provision the external `seedbox_vpn` bridge with IPv6 disabled. Configure the [authenticated read-only SFTP export](sftp/README.md) for completed downloads. Do not start the torrent client before protection passes.
+4. From the reviewed root configuration, run the documented [root bootstrap command](../../README.md#credential-setup) to render the new Core secret. Sync `home-server-resources` and verify the Seedbox paths, DNS, username reference, and entrypoint's blocked hostname. Deploy `entrypoint` first; it creates the internal, IPv6-disabled `seedbox_ui` bridge. Deploy `seedbox` next. The coordinated procedure already orders these stages.
+5. For manual Compose deployment, populate private `.env` files from the entrypoint and Seedbox examples. Deploy `stacks/entrypoint/` first, then run `docker compose up -d` from `services/seedbox/`.
+6. Confirm `seedbox-torrent-client` is the only running owner of its profile, has no published host port, uses `seedbox_vpn` for protected egress and `seedbox_ui` for the private proxy, and receives Proton DNS with IPv6 disabled. Complete the live checks below before resuming the deployment trigger.
 
-   Save `PREVIOUS_MEDIA_PROJECT` with the rollback environment. A manual deployment can use a custom project name and still create `media-torrent-client`.
+## Deployment impact
 
-   Read the former hostname with `docker exec entrypoint-reverse-proxy printenv TRANSMISSION_TRAEFIK_HOST`. Carry that value into the reviewed `entrypoint` environment in [the Komodo stack definition](../../komodo/stacks.toml) or the new manual `stacks/entrypoint/.env`. The proxy rejects both that hostname and `transmission.home.arpa` even while their DNS records point to the Pi.
+This version requires the new bootstrap username key, Komodo settings, profile and password paths, and network names before deployment. Missing required settings fail configuration; an empty username or password also prevents daemon startup. The initial profile starts with an empty torrent list; this implementation does not transfer pre-v1 state.
 
-3. Stop the old torrent client cleanly, then remove its container. This releases the profile and prevents a later container restart from reclaiming it. Use the recorded mount paths for the entire handover. Keep Plex running.
+Root bootstrap changes reload Core secrets. Entrypoint and the torrent client are recreated for the network changes, interrupting their private browser access and torrent transfers during deployment. The shared Komodo TOML also triggers change detection for entrypoint, observability and media, so schedule a coordinated service window even though Plex remains independently deployable. The SFTP account, completed-content path, read-only mount and host VPN policy stay the same.
 
-   ```sh
-   docker stop --timeout 60 media-torrent-client
-   docker rm media-torrent-client
-   sh services/seedbox/check-handover.sh
-   docker ps -q | xargs -r docker inspect --format '{{range .Mounts}}{{println .Source $.Name}}{{end}}'
-   ```
-
-   Continue only after the handover check succeeds and the list of running mounts has no entry for the profile source recorded in step 2.
-
-4. With the reviewed revision on `main` and the procedure idle, manually sync `home-server-resources`. Check the `seedbox` stack’s populated profile, download and password paths against step 2.
-
-   - **First cutover.** Run `home-server-deploy`. Entrypoint supplies the internal UI bridge before the separate Seedbox action starts the daemon.
-   - **Retry after rollback.** Komodo retains the previous deployment history. Its `DeployStackIfChanged` stages can succeed with identical files while the old listener is still active and the Seedbox container is absent. In Komodo, run **Deploy** (`DeployStack`) on `entrypoint` and wait for success. Then run **Deploy** on `seedbox`. Keep the webhook paused through step 5. [Komodo’s unchanged-files check](https://github.com/moghtech/komodo/blob/v2.3.3/bin/core/src/api/execute/stack.rs#L453-L465)
-   - **Manual Compose.** Deploy the reviewed `stacks/entrypoint/` first. From `services/seedbox/`, run `sh check-handover.sh && docker compose up -d` with the matching private environment.
-
-5. Inspect `seedbox-torrent-client` and repeat the running-mount check from step 3. Exactly one running container, `seedbox-torrent-client`, must own the recorded profile. Follow **Seedbox** from the private landing page, sign in at `/seedbox/`, refresh the retained list, and compare the info hash and file checksum. Verify the former hostname and listener are retired, then check seeding, the read-only SFTP copy, Plex and the host guard. Re-enable the webhook after the deployment and access checks pass.
-
-## Roll back to media
-
-1. Keep deployment triggers paused and wait for an idle procedure. Stop and remove `seedbox-torrent-client` before starting the old service. If the new deployment failed partway, inspect the containers and remove any new daemon it created. Confirm the profile has no running owner. Keep its volumes and bind-mounted data.
-2. From the saved revision and environments, restore the previous entrypoint stack. In the previous `stacks/media/` directory, start only the old client with the saved private environment and project name:
-
-   ```sh
-   docker compose --env-file "$PREVIOUS_MEDIA_ENV" -p "${PREVIOUS_MEDIA_PROJECT:?Use the recorded media project}" \
-     -f docker-compose.yml -f docker-compose.seedbox-v1.yml up -d --no-deps torrent-client
-   ```
-
-3. Check that `media-torrent-client` alone owns the same profile. Verify the old private login, retained torrent and file checksum, Plex, SFTP and Proton protection. The proxy maps the private browser path to the daemon’s original internal RPC path, so rollback can reuse the current profile. Restore the matched Komodo definitions and Git deployment revision before resuming the webhook. Resource Sync retains extra resources, so keep the `seedbox` stack stopped while `media` owns the profile.
-
-For another cutover, repeat the [handover](#cut-over-from-media) from step 1 and use the explicit retry deployments in step 4.
+Historical acceptance records describe the configuration tested at the time. CI cannot establish live device reachability or Proton protection. After deployment, record the browser, SFTP and Proton results in #28.
 
 ## Live checks for #28
 
 - On the Mac and iPhone at home, disconnect Netcup, open the landing page at the Pi’s LAN address and follow **Seedbox**. In a fresh browser session, verify the sign-in challenge, refresh the list, upload a torrent and open its inspector. The URL and asset/RPC requests must stay on the same host and port under `/seedbox/`.
 - Repeat on both devices from away over Netcup at `http://10.77.77.2/seedbox/`. Disconnect Netcup while signed in. Verify the sign-in page is unreachable and a fresh torrent-list POST fails. Use a new request to distinguish loss of access from data already visible in a tab.
-- Test the recorded former hostname, port `9091`, `/transmission/web/` and `/transmission/rpc` at home and over Netcup. With a valid owner login, also try `/seedbox/web/` and `/seedbox/rpc` on the former hostname. All retired routes must refuse access without redirecting. Verify the other landing-page services and the existing public webhook boundary. Record device results, retained-state checks and live traffic observations in [#28](https://github.com/jrudavicius/home-server/issues/28). [Full file-copy and VPN acceptance scenarios](v1-technical-design.md#ci-coverage-and-home-server-acceptance)
+- Test both `transmission.home.arpa` and `ENTRYPOINT_BLOCKED_HOST`, port `9091`, `/transmission/web/` and `/transmission/rpc` at home and over Netcup. With a valid owner login, also try `/seedbox/web/` and `/seedbox/rpc` on both blocked hostnames. All restricted routes must refuse access without redirecting. Verify the other landing-page services and the existing public webhook boundary. Record device results, seeding/file checks and live traffic observations in [#28](https://github.com/jrudavicius/home-server/issues/28). [Full file-copy and VPN acceptance scenarios](v1-technical-design.md#ci-coverage-and-home-server-acceptance)

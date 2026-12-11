@@ -44,7 +44,7 @@ KOMODO_PORT=9120
 KOMODO_TRAEFIK_HOST=komodo.home.arpa
 PLEX_PORT=32400
 PLEX_TRAEFIK_HOST=plex.home.arpa
-TRANSMISSION_TRAEFIK_HOST=transmission.home.arpa
+ENTRYPOINT_BLOCKED_HOST=transmission.home.arpa
 """
 
 [[stack]]
@@ -127,7 +127,7 @@ MEDIA_PATH=[[MEDIA_PATH]]
 
 [[stack]]
 name = "seedbox"
-description = "Seedbox with Transmission and Proton-protected torrent traffic."
+description = "Seedbox torrent client with Proton-protected traffic."
 tags = ["seedbox", "vpn", "home"]
 deploy = false
 
@@ -141,11 +141,11 @@ config_files = [
   { path = "../../komodo/stacks.toml", requires = "Redeploy" },
   { path = "../../komodo/variables.toml", requires = "Redeploy" },
   { path = "../../komodo/repos.toml", requires = "Redeploy" },
-  { path = "check-handover.sh", requires = "Redeploy" },
   { path = "start.sh", services = ["torrent-client"], requires = "Restart" },
 ]
 project_name = "seedbox"
-pre_deploy.command = "sh check-handover.sh"
+# Resource Sync applies partial updates; explicitly clear any stored hook.
+pre_deploy.command = ""
 send_alerts = true
 auto_pull = true
 webhook_enabled = false
@@ -153,12 +153,12 @@ webhook_force_deploy = false
 environment = """
 STORAGE_PATH=[[STORAGE_PATH]]
 SEEDBOX_PATH=[[STORAGE_PATH]]/seedbox
-TRANSMISSION_DNS=[[TRANSMISSION_DNS]]
+TORRENT_CLIENT_DNS=[[TORRENT_CLIENT_DNS]]
 
-TRANSMISSION_PEER_PORT=51413
-TRANSMISSION_USERNAME=[[TRANSMISSION_USERNAME]]
-TRANSMISSION_CONFIG_PATH=[[TRANSMISSION_CONFIG_PATH]]
-TRANSMISSION_USER_PASSWORD_FILE=[[TRANSMISSION_USER_PASSWORD_FILE]]
+TORRENT_CLIENT_PEER_PORT=51413
+TORRENT_CLIENT_USERNAME=[[TORRENT_CLIENT_USERNAME]]
+TORRENT_CLIENT_CONFIG_PATH=[[TORRENT_CLIENT_CONFIG_PATH]]
+TORRENT_CLIENT_USER_PASSWORD_FILE=[[TORRENT_CLIENT_USER_PASSWORD_FILE]]
 """
 
 [[stack]]

@@ -1,6 +1,6 @@
 # Seedbox v1 Technical Design
 
-The Seedbox PRD defines the four v1 requirements. The dedicated `seedbox` stack and browser route are tracked in #77. Live device and privacy checks are tracked in #28. The naming changes below describe the intended v1 implementation in [#81](https://github.com/jrudavicius/home-server/issues/81); the running deployment continues to use its existing names until that work is complete. [Seedbox PRD](prd.md) · [Implementation spec](https://github.com/jrudavicius/home-server/issues/14) · [Stack and route](https://github.com/jrudavicius/home-server/issues/77)
+The Seedbox PRD defines the four v1 requirements. The dedicated `seedbox` stack and browser route are tracked in #77. Live device and privacy checks are tracked in #28. The naming contract below is implemented by [#81](https://github.com/jrudavicius/home-server/issues/81). The running deployment uses earlier names until v1 configuration is provisioned and explicitly deployed. [Seedbox PRD](prd.md) · [Implementation spec](https://github.com/jrudavicius/home-server/issues/14) · [Stack and route](https://github.com/jrudavicius/home-server/issues/77)
 
 ## Service directory and deployment
 
@@ -105,7 +105,7 @@ Create an empty directory at `TORRENT_CLIENT_CONFIG_PATH` for the initial profil
 
 ## CI coverage and Home Server acceptance
 
-CI checks the protected bridge, UI isolation, Proton DNS, disabled IPv6 and the private landing-page listener. The existing private-access smoke test exercises the public webhook boundary. In issue #14, use the selected daemon image, disposable credentials, and a generated torrent file for the isolated CI checks below. Run all four PRD scenarios on the upgraded Home Server. [CI workflow](../../.github/workflows/validate.yml) · [Compose network checks](tests/test_transmission_network.py) · [PRD acceptance scenarios](prd.md#success-and-acceptance-criteria)
+CI checks the protected bridge, UI isolation, Proton DNS, disabled IPv6 and the private landing-page listener. The existing private-access smoke test exercises the public webhook boundary. In issue #14, use the selected daemon image, disposable credentials, and a generated torrent file for the isolated CI checks below. Run all four PRD scenarios on the upgraded Home Server. [CI workflow](../../.github/workflows/validate.yml) · [Compose network checks](tests/test_seedbox_network.py) · [PRD acceptance scenarios](prd.md#success-and-acceptance-criteria)
 
 | PRD scenario | CI checks for issue #14 | Acceptance on the upgraded Home Server |
 | --- | --- | --- |

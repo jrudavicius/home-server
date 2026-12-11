@@ -110,7 +110,7 @@ def main():
             'KOMODO_INIT_ADMIN_USERNAME', 'KOMODO_INIT_ADMIN_PASSWORD',
             'KOMODO_WEBHOOK_SECRET',
             'GRAFANA_ADMIN_USER', 'GRAFANA_ADMIN_PASSWORD',
-            'TRANSMISSION_USERNAME', 'NGROK_AUTHTOKEN',
+            'TORRENT_CLIENT_USERNAME', 'NGROK_AUTHTOKEN',
         )})
         management = json.loads(subprocess.check_output([
             'docker', 'compose', '--env-file', str(root / 'bootstrap.env.example'),

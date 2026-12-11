@@ -17,7 +17,7 @@ def compose_config(directory):
     # Do not let an operator's shell override the committed example settings.
     env = {key: value for key, value in os.environ.items() if key in ("PATH", "HOME", "TMPDIR")}
     # The credential template is deliberately empty; use a test-only username.
-    env["TRANSMISSION_USERNAME"] = "test-only-user"
+    env["TORRENT_CLIENT_USERNAME"] = "test-only-user"
     result = subprocess.run(
         ["docker", "compose", "--env-file", str(directory / ".env.example"),
          "-f", str(directory / "docker-compose.yml"), "config", "--format", "json"],
@@ -26,21 +26,21 @@ def compose_config(directory):
     return json.loads(result.stdout)
 
 
-class TransmissionNetworking(unittest.TestCase):
+class SeedboxNetworking(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.media = compose_config("stacks/media")
         cls.seedbox = compose_config("services/seedbox")
         cls.entrypoint = compose_config("stacks/entrypoint")
-        cls.tx = cls.seedbox["services"]["torrent-client"]
+        cls.client = cls.seedbox["services"]["torrent-client"]
         cls.proxy = cls.entrypoint["services"]["reverse-proxy"]
 
     def test_no_vpn_container_or_shared_namespace(self):
         self.assertEqual(self.seedbox["name"], "seedbox")
         self.assertEqual(set(self.seedbox["services"]), {"torrent-client"})
         self.assertEqual(set(self.media["services"]), {"streaming-server"})
-        self.assertNotIn("network_mode", self.tx)
-        self.assertFalse(self.tx.get("depends_on"))
+        self.assertNotIn("network_mode", self.client)
+        self.assertFalse(self.client.get("depends_on"))
         self.assertNotIn("wireguard_config", self.seedbox.get("secrets", {}))
 
     def test_seedbox_has_its_own_deployment_after_entrypoint_and_media(self):
@@ -73,16 +73,27 @@ class TransmissionNetworking(unittest.TestCase):
         self.assertIn("STORAGE_PATH=[[STORAGE_PATH]]", stack_env)
         self.assertIn("SEEDBOX_PATH=[[STORAGE_PATH]]/seedbox", stack_env)
 
-        mounts = {m["target"]: m for m in self.tx["volumes"] if m["type"] == "bind"}
+        mounts = {m["target"]: m for m in self.client["volumes"] if m["type"] == "bind"}
         for target, source in (("/downloads", seedbox), ("/watch", seedbox / "watch")):
             mount = mounts[target]
             self.assertEqual(Path(mount["source"]), source)
             self.assertFalse(mount.get("read_only"))
             self.assertFalse(mount["bind"].get("create_host_path"))
-        self.assertEqual(mounts["/config"]["source"], paths["TRANSMISSION_CONFIG_PATH"])
+        self.assertEqual(mounts["/config"]["source"], paths["TORRENT_CLIENT_CONFIG_PATH"])
         self.assertFalse(mounts["/config"]["bind"].get("create_host_path"))
-        self.assertEqual(self.seedbox["secrets"]["transmission_user_password"]["file"],
-                         paths["TRANSMISSION_USER_PASSWORD_FILE"])
+        self.assertEqual(self.seedbox["secrets"]["torrent_client_user_password"]["file"],
+                         paths["TORRENT_CLIENT_USER_PASSWORD_FILE"])
+        profile = Path(paths["TORRENT_CLIENT_CONFIG_PATH"])
+        password = Path(paths["TORRENT_CLIENT_USER_PASSWORD_FILE"])
+        self.assertEqual(profile, Path("/srv/server/config/torrent-client"))
+        self.assertEqual(password, Path("/srv/server/secrets/torrent-client/torrent_client_user_password.txt"))
+        self.assertFalse(password.is_relative_to(profile))
+        self.assertFalse(password.is_relative_to(ROOT))
+        self.assertEqual(self.client["environment"]["FILE__PASS"], "/run/secrets/torrent_client_user_password")
+        secret, = self.client["secrets"]
+        self.assertEqual(secret["source"], "torrent_client_user_password")
+        self.assertEqual(Path("/run/secrets") / secret["target"],
+                         Path(self.client["environment"]["FILE__PASS"]))
         self.assertNotIn(paths["MEDIA_PATH"], [m["source"] for m in mounts.values()])
 
         plex = self.media["services"]["streaming-server"]
@@ -94,31 +105,31 @@ class TransmissionNetworking(unittest.TestCase):
         self.assertEqual(Path(export["Unit"]["ConditionPathIsMountPoint"]), storage)
         self.assertEqual(Path(export["Mount"]["What"]), seedbox / "complete")
 
-    def test_transmission_has_only_protected_egress_and_internal_ui(self):
-        self.assertEqual(set(self.tx["networks"]), {"transmission_vpn", "transmission_ui"})
-        egress = self.tx["networks"]["transmission_vpn"]
+    def test_torrent_client_has_only_protected_egress_and_internal_ui(self):
+        self.assertEqual(set(self.client["networks"]), {"seedbox_vpn", "seedbox_ui"})
+        egress = self.client["networks"]["seedbox_vpn"]
         self.assertNotIn("ipv4_address", egress)
         self.assertNotIn("mac_address", egress)
-        self.assertGreater(egress["gw_priority"], self.tx["networks"]["transmission_ui"].get("gw_priority", 0))
-        self.assertFalse(self.tx.get("ports"))
+        self.assertGreater(egress["gw_priority"], self.client["networks"]["seedbox_ui"].get("gw_priority", 0))
+        self.assertFalse(self.client.get("ports"))
 
-    def test_networks_must_exist_before_transmission_starts(self):
-        for name in ("transmission_vpn", "transmission_ui"):
+    def test_networks_must_exist_before_torrent_client_starts(self):
+        for name in ("seedbox_vpn", "seedbox_ui"):
             network = self.seedbox["networks"][name]
             self.assertTrue(network["external"])
             self.assertEqual(network["name"], name)
 
     def test_ui_network_cannot_supply_internet_gateway(self):
-        ui = self.entrypoint["networks"]["transmission_ui"]
-        self.assertEqual(ui["name"], self.seedbox["networks"]["transmission_ui"]["name"])
+        ui = self.entrypoint["networks"]["seedbox_ui"]
+        self.assertEqual(ui["name"], self.seedbox["networks"]["seedbox_ui"]["name"])
         self.assertTrue(ui["internal"])
         self.assertFalse(ui["enable_ipv6"])
-        self.assertEqual(set(self.proxy["networks"]), {"default", "transmission_ui"})
+        self.assertEqual(set(self.proxy["networks"]), {"default", "seedbox_ui"})
 
     def test_dns_and_ipv6_cannot_use_host_defaults(self):
-        self.assertEqual(self.tx["dns"], ["10.2.0.1"])
+        self.assertEqual(self.client["dns"], ["10.2.0.1"])
         for scope in ("all", "default"):
-            self.assertEqual(self.tx["sysctls"][f"net.ipv6.conf.{scope}.disable_ipv6"], "1")
+            self.assertEqual(self.client["sysctls"][f"net.ipv6.conf.{scope}.disable_ipv6"], "1")
 
     def test_only_the_landing_page_listener_is_published_for_browser_access(self):
         self.assertEqual([(p["target"], p["published"]) for p in self.proxy["ports"]], [(80, "80")])
@@ -135,15 +146,15 @@ class TransmissionNetworking(unittest.TestCase):
     def test_missing_proton_dns_fails_configuration(self):
         directory = ROOT / "services/seedbox"
         env = os.environ.copy()
-        env["TRANSMISSION_USERNAME"] = "test-only-user"
-        env["TRANSMISSION_DNS"] = ""
+        env["TORRENT_CLIENT_USERNAME"] = "test-only-user"
+        env["TORRENT_CLIENT_DNS"] = ""
         result = subprocess.run(
             ["docker", "compose", "--env-file", str(directory / ".env.example"),
              "-f", str(directory / "docker-compose.yml"), "config", "--quiet"],
             capture_output=True, text=True, env=env,
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("TRANSMISSION_DNS", result.stderr)
+        self.assertIn("TORRENT_CLIENT_DNS", result.stderr)
 
 
 if __name__ == "__main__":

@@ -141,7 +141,7 @@ before starting the root stack. Every value must be nonempty and single-line.
 | --- | --- | --- |
 | `GRAFANA_ADMIN_USER` | Grafana administrator username. | `observability` |
 | `GRAFANA_ADMIN_PASSWORD` | Grafana administrator password. | `observability` |
-| `TRANSMISSION_USERNAME` | Seedbox owner’s torrent client username. | `seedbox` |
+| `TORRENT_CLIENT_USERNAME` | Seedbox owner’s torrent client username. | `seedbox` |
 
 Keep `NGROK_AUTHTOKEN` if retaining the ngrok rollback option. It is optional for
 the root stack and required only when starting `public-access`.
@@ -181,9 +181,9 @@ Create the torrent client password file on the Docker host before deploying
 
 | Path variable | Default server path | File contents |
 | --- | --- | --- |
-| `TRANSMISSION_USER_PASSWORD_FILE` | `/srv/server/config/transmission/transmission_user_password.txt` | Only the torrent client password, without a trailing newline. |
+| `TORRENT_CLIENT_USER_PASSWORD_FILE` | `/srv/server/secrets/torrent-client/torrent_client_user_password.txt` | Only the torrent client password, without a trailing newline. |
 
-Keep this file outside the checkout. Restrict it to the deployment account
+Keep this file outside the checkout and the writable torrent client profile. Restrict it to the deployment account
 and the container user/root that reads it; use mode `600` where that ownership
 allows it. Compose mounts it as a secret. The torrent client password belongs
 in its file, not in a Komodo password variable. WireGuard credentials stay in
@@ -262,15 +262,15 @@ KOMODO_PORT=9120
 KOMODO_TRAEFIK_HOST=komodo.home.arpa
 PLEX_PORT=32400
 PLEX_TRAEFIK_HOST=plex.home.arpa
-TRANSMISSION_TRAEFIK_HOST=transmission.home.arpa
+ENTRYPOINT_BLOCKED_HOST=transmission.home.arpa
 ```
 
-Keep the previous value of `TRANSMISSION_TRAEFIK_HOST` so Traefik rejects the former Seedbox hostname.
+Set `ENTRYPOINT_BLOCKED_HOST` to any additional hostname the private proxy must reject. Traefik always rejects `transmission.home.arpa` as well.
 
 For manual Plex deployments, copy [the media environment](stacks/media/.env.example) to
 `stacks/media/.env`. For the Seedbox, copy [its example environment](services/seedbox/.env.example)
 to `services/seedbox/.env`. Its `SEEDBOX_PATH` defaults to `/srv/storage/seedbox`.
-Prepare the data disk and use the handover procedure for a running client. [Seedbox service guide](services/seedbox/README.md)
+Provision the v1 profile, credentials, data disk and protected networks before deployment. [Seedbox service guide](services/seedbox/README.md)
 
 Create a `.env` file next to `stacks/observability/docker-compose.yml` for
 local manual testing of the observability stack:
@@ -617,12 +617,12 @@ docker compose up -d
 
 Manage Plex separately with `docker compose up -d` from `stacks/media/`.
 For a manual Seedbox deployment, start entrypoint and verify the host guard,
-disk and mounts. Follow the [handover steps](services/seedbox/README.md#cut-over-from-media)
-before attaching an existing profile.
+disk and mounts. Follow the [v1 provisioning steps](services/seedbox/README.md#provision-and-deploy-v1)
+before starting the torrent client.
 
 ```sh
 cd services/seedbox
-sh check-handover.sh && docker compose up -d
+docker compose up -d
 ```
 
 Start the observability stack manually for local testing:
@@ -676,7 +676,7 @@ Compose file: docker-compose.yml
 Resource Sync updates definitions only (`deploy = false` on every Stack).
 The `home-server-deploy` Procedure owns deployment ordering: it syncs the
 definitions, then checks and deploys `entrypoint`, `observability`, `media`, `seedbox`,
-`openbao` and `openbao-backup` in sequence. Entrypoint creates the internal `transmission_ui` network before the Seedbox starts.
+`openbao` and `openbao-backup` in sequence. Entrypoint creates the internal `seedbox_ui` network before the Seedbox starts.
 Gateway HTTPS runs separately; the retained `public-access` Stack stays stopped.
 
 The Repo resource in `komodo/repos.toml` is required for Stack deployments.
@@ -772,9 +772,9 @@ PLEX_CONFIG_PATH
 TRANSCODE_PATH
 MEDIA_PATH
 STORAGE_PATH
-TRANSMISSION_DNS
-TRANSMISSION_CONFIG_PATH
-TRANSMISSION_USER_PASSWORD_FILE
+TORRENT_CLIENT_DNS
+TORRENT_CLIENT_CONFIG_PATH
+TORRENT_CLIENT_USER_PASSWORD_FILE
 NGROK_INSPECT_PORT
 NGROK_DOCKER_NETWORK
 ```
@@ -786,9 +786,9 @@ Procedure: the Stacks require Core secrets loaded from the private bootstrap fil
 
 Create the directories referenced by those variables before deploying the corresponding stack.
 Install and test the [portable host VPN guard](host/portable/README.md),
-then create the external `transmission_vpn` Docker bridge on the Pi.
+then create the external `seedbox_vpn` Docker bridge on the Pi.
 The entrypoint stack creates the internal
-`transmission_ui` bridge, so it must be deployed before the Seedbox.
+`seedbox_ui` bridge, so it must be deployed before the Seedbox.
 
 The optional `PLEX_CLAIM` setup is also described under Credential setup.
 
@@ -798,7 +798,7 @@ egress only through `wg-proton`, including when the tunnel's routes disappear.
 IPv6 is disabled in the container and external IPv6 is blocked by the host
 guard; DNS uses Proton's tunnel resolver.
 
-The torrent client also joins the internal `transmission_ui` bridge, where Traefik
+The torrent client also joins the internal `seedbox_ui` bridge, where Traefik
 connects to `seedbox-torrent-client:9091`. The browser uses `/seedbox/` on
 the private landing-page listener. The torrent client
 never joins the ordinary `portainer_network`. The Pi, Plex, ngrok, Komodo, and

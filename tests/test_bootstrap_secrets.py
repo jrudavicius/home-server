@@ -87,6 +87,14 @@ class BootstrapSecretsTests(unittest.TestCase):
         self.assertEqual(config["secrets"]["KOMODO_DISCORD_WEBHOOK_URL"], '')
         self.assertNotIn("do-not-export", json.dumps(config))
 
+    def test_torrent_client_username_is_a_required_core_secret(self):
+        config = bootstrap.core_config(self.values)
+        self.assertEqual(json.loads(config["secrets"]["TORRENT_CLIENT_USERNAME"]),
+                         self.values["TORRENT_CLIENT_USERNAME"])
+        values = {key: value for key, value in self.values.items() if key != "TORRENT_CLIENT_USERNAME"}
+        with self.assertRaisesRegex(ValueError, "TORRENT_CLIENT_USERNAME"):
+            bootstrap.core_config(values)
+
     def test_native_alerter_url_is_preserved_without_stack_env_quoting(self):
         url = "https://example.invalid/api/webhooks/fixture/literal$token?wait=true"
         values = dict(self.values, KOMODO_DISCORD_WEBHOOK_URL=url)

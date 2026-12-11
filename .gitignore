@@ -6,10 +6,10 @@
 !.env.example
 !*.env.example
 
-# Local secret directories and the default Transmission password file.
+# Local secret directories and the default torrent client password file.
 secrets/
 .secrets/
-transmission_user_password.txt
+torrent_client_user_password.txt
 core.config.json
 
 # Python validation and test bytecode.
