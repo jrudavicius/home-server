@@ -154,10 +154,6 @@ It runs unit tests and five isolated Docker smoke suites:
   a local receiver after a synthetic fatal log.
 - Public webhook routing and private Seedbox access, including fresh authenticated browser access, stock upload and inspection, seeding after restart, blocked hosts and paths, and independent Plex availability.
 
-The configuration job also starts a disposable SFTP server. Both device keys must
-copy the completed file. The server must deny writes, access to incomplete files,
-and unauthenticated reads.
-
 CI uses no repository secrets, production volumes, or actual Discord webhooks.
 The action dependency is pinned to a commit. Local equivalents require
 **Python 3.11+** and **Docker Compose 2.33.1+**, with Docker running for smoke tests:
@@ -171,7 +167,6 @@ python3 stacks/observability/tests/smoke.py
 python3 stacks/observability/tests/smoke.py --discord
 python3 tests/smoke_private_access.py
 python3 -m unittest discover -s services/seedbox/tests -v
-python3 services/seedbox/tests/smoke_seedbox_sftp.py
 ```
 
 For the fresh Seedbox browser smoke, install the Playwright and torf versions in the CI workflow and use its Chrome browser channel. Run `python3 services/seedbox/tests/smoke_seedbox_access.py`. It starts the current independent media stack and a new Seedbox profile with disposable volumes and loopback-only browser ports. It verifies anonymous access is denied, the authenticated torrent list starts empty, browser upload and inspection work, completed files keep seeding after restart with matching checksums, and Plex stays available while the torrent client is stopped and restarted. No previous release checkout or pre-v1 configuration is needed.

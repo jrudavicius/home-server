@@ -4,7 +4,7 @@ The Seedbox PRD defines the four v1 requirements. The dedicated `seedbox` stack 
 
 ## Service directory and deployment
 
-Use `services/seedbox/` for the Seedbox PRD, technical design, Compose and startup files, example configuration, SFTP setup, and service-specific tests and fixtures. Its README links to the shared Komodo, Traefik, landing-page, host firewall, and CI configuration. [Seedbox directory guide](README.md)
+Use `services/seedbox/` for the Seedbox PRD, technical design, Compose and startup files, example configuration, and service-specific tests and fixtures. Its README links to the shared Komodo, Traefik, landing-page, host firewall, and CI configuration. [Seedbox directory guide](README.md)
 
 Name the Komodo stack and Compose project `seedbox`. Give the coordinated deployment procedure a separate Seedbox action after the entrypoint has created the internal UI network. Plex belongs to the `media` stack. The owner can deploy or stop the Seedbox independently. Use **Seedbox** as the service name in owner-facing labels and instructions. Refer to its role as the **torrent client** throughout the Seedbox implementation and documentation. Name Transmission when identifying the selected product or details specific to it, such as its image, version, product-specific settings, and integration behavior. [Komodo stacks](../../komodo/stacks.toml) · [Deployment procedure](../../komodo/procedures.toml)
 
@@ -40,29 +40,27 @@ Komodo runs the Seedbox Compose file and restarts the torrent client when its st
 
 ## Home and away access
 
-The **Seedbox** card opens the relative URL `/seedbox/` on the private Home Server landing page. At home the Mac and iPhone use `http://<Pi-LAN-address>/seedbox/`. From away both use `http://10.77.77.2/seedbox/` over Netcup WireGuard. SFTP uses those same device routes to the Pi’s SSH service. Each device has its own WireGuard key and tunnel IPv4 address. [Private access on the Pi](../../host/portable/README.md#access-and-operation)
+The **Seedbox** card opens the relative URL `/seedbox/` on the private Home Server landing page. At home the Mac and iPhone use `http://<Pi-LAN-address>/seedbox/`. From away both use `http://10.77.77.2/seedbox/` over Netcup WireGuard. Each device has its own WireGuard key and tunnel IPv4 address. [Private access on the Pi](../../host/portable/README.md#access-and-operation)
 
 - On the Netcup gateway, register the iPhone’s public key with its assigned `/32` in that peer’s `AllowedIPs`. Allow forwarding from the iPhone to the Pi and established replies.
 - On the Pi, append the iPhone’s `/32` to the Netcup peer’s `AllowedIPs` alongside the gateway and Mac entries. WireGuard then accepts packets from the iPhone through that peer, and NetworkManager’s `peer-routes=true` installs the return route. Add the iPhone’s address to the Pi’s management allowlist. [WireGuard peer routing](https://www.wireguard.com/#cryptokey-routing)
-- On the iPhone, include the Pi’s `10.77.77.2/32` in the Netcup peer’s `AllowedIPs` so browser and SFTP traffic to the Pi use the tunnel.
+- On the iPhone, include the Pi’s `10.77.77.2/32` in the Netcup peer’s `AllowedIPs` so browser traffic to the Pi uses the tunnel.
 
 Traefik serves the stock web interface, its assets, and its RPC requests under `/seedbox/` on the landing page’s private listener (default port 80). The browser keeps that host, port, and path prefix through sign-in, navigation, and refresh. Traefik can reach the torrent client’s daemon port on the internal UI bridge. The host does not publish that port. The proxy maps `/seedbox/` to the selected client’s `/transmission/` internal route; that upstream path remains product-specific. Continue to reject the default and configured blocked hostnames and the old direct browser and RPC paths. [Current proxy routes](../../stacks/entrypoint/traefik/dynamic.yml)
 
 The torrent client authenticates the owner with its configured username and mounted password secret. Torrent egress uses the `seedbox_vpn` bridge, the Pi’s Proton tunnel, and Proton DNS. The host firewall blocks direct internet fallback, IPv6 is disabled for the torrent client, and the UI bridge has no internet gateway. [Seedbox Compose](docker-compose.yml) · [Host VPN guard](../../host/portable/README.md)
 
-## Download directories and read-only SFTP
+## Download directories and continued seeding
 
 The Home Server’s data HDD is mounted at `STORAGE_PATH`, which defaults to `/srv/storage`. The Seedbox uses `SEEDBOX_PATH=${STORAGE_PATH}/seedbox`, giving it `/srv/storage/seedbox` on the Pi. The torrent client mounts that directory at `/downloads` and its `watch` subdirectory at `/watch`. [Compose mounts](docker-compose.yml)
 
 | Use | Path in torrent client | Default path on the Pi |
 | --- | --- | --- |
 | Partial downloads | `/downloads/incomplete` | `/srv/storage/seedbox/incomplete` |
-| Completed downloads, seeding, and copying | `/downloads/complete` | `/srv/storage/seedbox/complete` |
+| Completed downloads and seeding | `/downloads/complete` | `/srv/storage/seedbox/complete` |
 | Watched torrent files | `/watch` | `/srv/storage/seedbox/watch` |
 
 The startup script creates missing download directories for the daemon’s UID and GID (both `1000`). Existing directories must already allow that identity to write. Each start sets the session’s incomplete and completed paths and disables the ratio and idle-time stopping limits. New torrents inherit both limits. The torrent client moves finished content to the completed directory and seeds the original there. [Transmission file locations and seeding settings](https://github.com/transmission/transmission/blob/4.1.4/docs/Editing-Configuration-Files.md)
-
-Use a dedicated account on the Pi’s SSH service. Give the Mac and iPhone one SFTP key each and authorize both public keys on that account. Require public-key authentication, restrict the account to `internal-sftp -R`, and set `DisableForwarding yes` for this account. In a root-owned chroot, expose only `/srv/storage/seedbox/complete` through a read-only bind mount. The owner can copy a completed file while the torrent client continues seeding the same original through its writable download directory. [OpenSSH account restrictions](https://man.openbsd.org/sshd_config#ForceCommand) · [Read-only SFTP](https://man.openbsd.org/sftp-server#R) · [Pi SFTP setup](sftp/README.md)
 
 ### Prepare the Seedbox directories
 
@@ -111,14 +109,8 @@ CI checks the protected bridge, UI isolation, Proton DNS, disabled IPv6 and the 
 | --- | --- | --- |
 | AC-ACCESS-01 | Follow the Seedbox card through Traefik. Verify the stock UI loads its assets, signs in, refreshes the list, and sends RPC requests under `/seedbox/`. Deny an anonymous list request, verify that the torrent client has no host-published port, and check the blocked hostnames and direct paths. | On the Mac and iPhone, follow the card at home with Netcup disconnected. Check the URL, sign in, and refresh the list. Repeat from away over Netcup. Disconnect while signed in and verify that both the sign-in page and a fresh list request are unreachable. Record the results in #28. |
 | AC-ADD-01 | Submit the generated `.torrent` to the isolated daemon and verify it appears in the list. | Upload a seeded torrent file from the owner’s chosen tracker and confirm that tracker accepts an announce. In the default per-torrent view, read size, native torrent ratio, status, and other available details. Observe the transition from downloading to seeding and compare the ratio with the daemon in both phases as described below. |
-| AC-FILE-01 | Verify that a new torrent inherits disabled ratio and idle-time stopping limits. Test the file account’s effective SSH configuration and access using the SFTP checks below. | Add a torrent with normal defaults and verify that neither stopping limit applies. Once complete, copy the same file to the Mac at home and the iPhone from away over Netcup. Match both checksums to the original and confirm seeding continues. Verify the deployed SFTP restrictions on both access paths as described below. Stop the torrent manually and confirm seeding stops. |
+| AC-SEED-01 | Verify that a new torrent inherits disabled ratio and idle-time stopping limits, moves finished content to the completed directory, and keeps seeding. | Add a torrent with normal defaults and verify that neither stopping limit applies. Once complete, confirm the downloaded content remains in the completed directory and the torrent keeps seeding. Stop the torrent manually and confirm seeding stops. |
 | AC-PRIV-01 | Keep the Compose network checks and run the [existing isolated firewall test](../../host/portable/test_network.py) in its temporary Linux network namespaces. | During a protected transfer, verify peer, tracker, and torrent DNS traffic on Proton. Observe the ordinary uplink continuously from before startup with Proton unavailable until protection returns. Repeat, beginning observation before interrupting Proton during an active transfer. In each outage, trigger and confirm a peer connection attempt, a tracker request, and a fresh, uncached torrent-related DNS lookup. Any direct torrent traffic on the ordinary uplink fails the check. Verify the transfer uses Proton after recovery. |
-
-### SFTP checks for AC-FILE-01
-
-**In CI**, evaluate the SSH configuration intended for the Pi with `sshd -T -C` for the dedicated file account, once with LAN connection parameters and once with Netcup connection parameters. Require `disableforwarding yes` in both results. With a disposable device key, copy a completed test file and verify that a write inside the completed directory is denied and the incomplete directory is inaccessible. Verify that an unauthenticated read of the completed file is denied. [OpenSSH effective configuration](https://man.openbsd.org/sshd#T)
-
-**On the upgraded Pi**, confirm a uniquely named test file exists in `/srv/storage/seedbox/incomplete`. In the authenticated Mac and iPhone copy sessions, verify that only completed downloads are visible. Attempt to create a new disposable file inside the exported completed directory. Creation must fail. Verify that the incomplete directory cannot be listed and that its known test file cannot be read. Check that signed-out reads of the completed file are denied on both paths. From away, disconnect Netcup and attempt a fresh read of the same completed file over a new connection with a valid SFTP key. The read must fail.
 
 ## Tracker compatibility and the displayed ratio
 

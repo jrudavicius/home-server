@@ -1,8 +1,8 @@
-# iPhone browser and SFTP access
+# iPhone browser access
 
-At home, the Mac and iPhone use the Pi's LAN address for the Seedbox web interface
-and SFTP. Away, connect to Netcup WireGuard and use `http://10.77.77.2/seedbox/`
-or SFTP at `10.77.77.2` with the device's SFTP key. Enroll the real phone during
+At home, the Mac and iPhone use the Pi's LAN address for the Seedbox web interface.
+Away, connect to Netcup WireGuard and use `http://10.77.77.2/seedbox/`.
+Enroll the real phone during
 the [Seedbox deployment](https://github.com/jrudavicius/home-server/issues/28).
 
 ## Choose the address and keys
