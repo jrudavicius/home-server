@@ -29,7 +29,7 @@ def netns(name):
                 raise OSError(ctypes.get_errno(), "restore network namespace")
 
 
-def check_peer_ingress(pi, outside, old, new, ns):
+def check_peer_ingress(pi, outside, old, new, ns, guard_policy):
     tcp, udp = socket.SOCK_STREAM, socket.SOCK_DGRAM
     tunnel = "10.2.0.2"
     old_ip, new_ip = "172.30.0.2", "172.30.0.3"
@@ -71,7 +71,7 @@ def check_peer_ingress(pi, outside, old, new, ns):
             first = peer.Target(socket.if_nametoindex("wg-proton"), IPv4Address(tunnel),
                                 socket.if_nametoindex("br-test"), IPv4Address(old_ip), "old", "boot1")
 
-        def activate(target, number, ttl):
+        def activate(target, number, ttl, *, refresh_during_sync=False):
             def allocate():
                 for op in (1, 2):
                     request, sender = gateway.recvfrom(256)
@@ -79,16 +79,29 @@ def check_peer_ingress(pi, outside, old, new, ns):
                     assert request == struct.pack("!BBHHHI", 0, op, 0, 0, 1, 60)
                     gateway.sendto(struct.pack("!BBHIHHI", 0, 128 + op, 0, 99, 0, number, ttl), sender)
 
+            def synchronize(*_):
+                if refresh_during_sync:
+                    peer.nft(f"delete table {peer.TABLE}\n" + guard_policy)
+
             with ThreadPoolExecutor(1) as pool:
                 replies = pool.submit(allocate)
-                with netns(pi), patch.object(peer, "discover", return_value=target), patch.object(peer, "sync_client") as sync:
+                with (
+                    netns(pi),
+                    patch.object(peer, "discover", return_value=target),
+                    patch.object(peer, "sync_client", side_effect=synchronize) as sync,
+                ):
                     forwarder.reconcile()
-                    assert peer.lease_installed(number), forwarder.status
+                    assert peer.lease_installed(number) == (not refresh_during_sync), forwarder.status
                 replies.result()
-            assert forwarder.lease and forwarder.lease.port == number, forwarder.status
             sync.assert_called_once_with(target, number)
+            if refresh_during_sync:
+                assert forwarder.lease is None, "grant survived replacement of its guard table"
+            else:
+                assert forwarder.lease and forwarder.lease.port == number, forwarder.status
 
+        activate(first, port + 1, 60, refresh_during_sync=True)
         activate(first, port, 12)
+        print("Same-address guard refresh rejected the pending grant; a fresh TCP/UDP allocation restored ingress")
         old_listener = bound(old, udp, old_ip, port)
         new_listener = bound(new, udp, new_ip, port)
         remote = bound(outside, udp, "10.2.0.1")

@@ -30,8 +30,9 @@ cannot restore an old home subnet. DHCP changes do not require editing the VPN
 profiles. `eth0` and `wlan0` are the supported physical interfaces; add any other
 uplink to the private JSON before using it.
 
-The Seedbox peer service fills two dedicated chains and a timed port set in
-this table. A guard refresh clears them atomically. The service reacquires
+The Seedbox peer service fills two dedicated chains, a timed port set, and
+a marker for the pending allocation in this table. A guard refresh clears
+them atomically. The service reacquires
 before restoring peer ingress. Provision its Docker filter exception and
 account/profile prerequisites in the Seedbox deployment window.
 [Seedbox peer operations](../../services/seedbox/README.md#proton-peer-forwarding)

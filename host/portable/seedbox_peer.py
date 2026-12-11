@@ -5,6 +5,7 @@ import argparse
 from dataclasses import dataclass
 from ipaddress import IPv4Address
 import json
+import os
 import re
 import socket
 import struct
@@ -181,6 +182,11 @@ class Forwarder:
             # and reuse that check if the provider returns the same port.
             renew = checked_port is None or time.monotonic() >= lease.renew_at
             if renew:
+                # Only this allocator can consume its pending request. Replacing
+                # the guard table removes the marker, even on a same-IP reconnect.
+                pending = f"element {TABLE} seedbox_pending {{ {os.getpid()} }}"
+                stage = "host forwarding unavailable"
+                nft(f"flush set {TABLE} seedbox_pending\nadd {pending}\n")
                 stage = "allocation failed" if lease is None else "renewal failed"
                 new = allocation(target)
                 if lease and (lease.port != new.port or time.monotonic() >= lease.expires):
@@ -203,7 +209,8 @@ class Forwarder:
                     stage = "lease expired during synchronization"
                     raise ValueError(stage)
                 stage = "host forwarding unavailable"
-                nft(policy(target, lease.port, lifetime_ms), timeout=commit_budget)
+                # A missing marker rejects the entire nft transaction.
+                nft(f"delete {pending}\n" + policy(target, lease.port, lifetime_ms), timeout=commit_budget)
                 self.lease = lease
                 print(f"Synchronized TCP/UDP port {lease.port} with {remaining:.1f}s of lease remaining", flush=True)
             self.status = "active"

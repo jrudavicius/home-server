@@ -115,6 +115,7 @@ def render(config, lans):
     set lan4 {{ type ipv4_addr; flags interval; {lan_elements} }}
     set management4 {{ type ipv4_addr; elements = {{ {clients} }}; }}
     set seedbox_port {{ type inet_service; flags timeout; }}
+    set seedbox_pending {{ type mark; flags timeout; timeout 60s; size 1; }}
     chain seedbox_dnat {{
         type nat hook prerouting priority dstnat - 1; policy accept;
     }}

@@ -47,7 +47,7 @@ class ProtonPeer(unittest.TestCase):
         self.forwarder.reconcile()
         self.assertEqual(self.sync.call_count, 2)
         self.assertEqual(self.sock.send.call_count, 2)
-        self.assertEqual(self.nft.call_count, 2)  # initial close and grant, no lease extension on poll
+        self.assertEqual(self.nft.call_count, 3)  # close, mark request, publish; the poll did not extend it
         self.assertIn("timeout 38000ms", self.nft.call_args.args[0])
         self.clock.return_value = 120
         self.responses(reply(1), reply(2))
@@ -73,7 +73,7 @@ class ProtonPeer(unittest.TestCase):
                 self.sync.reset_mock()
                 self.responses(reply(1), reply(2))
                 self.sync.assert_called_once_with(self.target, 45001)
-                self.nft.assert_called_once()
+                self.assertEqual(self.nft.call_count, 2)  # mark request, then publish
                 latest_commit = self.clock.return_value + self.nft.call_args.kwargs["timeout"]
                 self.assertLess(latest_commit, old_deadline)
                 self.assertGreater(kernel_expiry(), old_deadline)
@@ -118,7 +118,7 @@ class ProtonPeer(unittest.TestCase):
             self.discover.return_value = target
             self.responses(reply(1), reply(2))
             self.sync.assert_called_with(target, 45001)
-            self.assertEqual(self.nft.call_args_list[-2].args, (peer.policy(),))
+            self.assertEqual(self.nft.call_args_list[-3].args, (peer.policy(),))
             self.assertEqual(self.forwarder.status, "active")
         self.assertEqual(self.sock.send.call_count, 8)
 
