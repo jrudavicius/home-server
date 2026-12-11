@@ -1,6 +1,6 @@
 # Seedbox v1 Technical Design
 
-The Seedbox PRD defines the four v1 requirements. The dedicated `seedbox` stack and browser route are tracked in #77. Live device and privacy checks are tracked in #28. The naming contract below is implemented by [#81](https://github.com/jrudavicius/home-server/issues/81). The running deployment uses earlier names until v1 configuration is provisioned and explicitly deployed. [Seedbox PRD](prd.md) · [Implementation spec](https://github.com/jrudavicius/home-server/issues/14) · [Stack and route](https://github.com/jrudavicius/home-server/issues/77)
+The Seedbox PRD defines the v1 requirements. The dedicated `seedbox` stack and browser route are tracked in #77. Live device and privacy checks are tracked in #28. The naming contract below is implemented by [#81](https://github.com/jrudavicius/home-server/issues/81). The running deployment uses earlier names until v1 configuration is provisioned and explicitly deployed. Incoming peer connections and MaM authorization are planned additions described below; neither is implemented by this documentation change. [Seedbox PRD](prd.md) · [Implementation spec](https://github.com/jrudavicius/home-server/issues/14) · [Stack and route](https://github.com/jrudavicius/home-server/issues/77)
 
 ## Service directory and deployment
 
@@ -24,7 +24,7 @@ Use the following role-based names in code, configuration, tests and operational
 | Protected egress and internal UI networks | `seedbox_vpn`, `seedbox_ui` |
 | Additional hostname excluded by the private proxy | `ENTRYPOINT_BLOCKED_HOST`, default `transmission.home.arpa` |
 
-Keep the password file outside the writable profile directory. Pre-v1 handover is not a requirement. Keep the existing private proxy host restrictions, authenticated browser path, and lack of a directly published torrent-client port. A push to `main` can trigger deployment, so provision the new settings before a reviewed implementation is deployed.
+Keep the password file outside the writable profile directory. Pre-v1 handover is not a requirement. Keep the existing private proxy host restrictions, authenticated browser path, and lack of a directly published browser/RPC port. A push to `main` can trigger deployment, so provision the new settings before a reviewed implementation is deployed.
 
 ## Selected torrent client
 
@@ -105,7 +105,7 @@ Create an empty directory at `TORRENT_CLIENT_CONFIG_PATH` for the initial profil
 
 ## CI coverage and Home Server acceptance
 
-CI checks the protected bridge, UI isolation, Proton DNS, disabled IPv6 and the private landing-page listener. The existing private-access smoke test exercises the public webhook boundary. In issue #14, use the selected daemon image, disposable credentials, and a generated torrent file for the isolated CI checks below. Run all four PRD scenarios on the upgraded Home Server. [CI workflow](../../.github/workflows/validate.yml) · [Compose network checks](tests/test_seedbox_network.py) · [PRD acceptance scenarios](prd.md#success-and-acceptance-criteria)
+CI checks the protected bridge, UI isolation, Proton DNS, disabled IPv6 and the private landing-page listener. The existing private-access smoke test exercises the public webhook boundary. In issue #14, use the selected daemon image, disposable credentials, and a generated torrent file for the isolated CI checks below. Run all PRD scenarios on the upgraded Home Server. The connectivity checks in the planned section below must be added by their implementation issues. [CI workflow](../../.github/workflows/validate.yml) · [Compose network checks](tests/test_seedbox_network.py) · [PRD acceptance scenarios](prd.md#success-and-acceptance-criteria)
 
 | PRD scenario | CI checks for issue #14 | Acceptance on the upgraded Home Server |
 | --- | --- | --- |
@@ -127,3 +127,32 @@ For AC-ADD-01, identify the owner’s chosen tracker in the torrent’s tracker 
 For one selected torrent with a nonzero selected download size, the 4.1.4 inspector and daemon calculate the native ratio as bytes uploaded divided by that size. During a partial download, this can differ from bytes uploaded divided by bytes downloaded so far. Compare the displayed ratio with the daemon’s at the displayed precision. A matching zero passes for the owner’s tracker sample. On that transfer or a separate one, have a controlled peer request enough pieces during a partial download to produce a visible nonzero ratio. Compare the inspector and daemon values then and again while seeding. [4.1.4 inspector](https://github.com/transmission/transmission/blob/4.1.4/web/src/inspector.js#L346-L364) · [4.1.4 daemon definition](https://github.com/transmission/transmission/blob/4.1.4/libtransmission/transmission.h#L1569-L1574)
 
 The earlier live acceptance records remain evidence for the then-deployed configuration. Verify the v1 naming implementation and its protected traffic on the Home Server after deployment. [Live acceptance](https://github.com/jrudavicius/home-server/issues/28)
+
+## Planned v1 connectivity
+
+The owner added incoming peer connections (`CONNECT-01`) and MaM support under `ADD-01` to v1 on December 11. Implement them as separate child issues of [#14](https://github.com/jrudavicius/home-server/issues/14), with separate PRs. Neither implementation depends on the other; final deployment and acceptance in [#28](https://github.com/jrudavicius/home-server/issues/28) require both. The existing Compose, host guard and deployment records do not establish either new capability.
+
+### Incoming peer connections through Proton
+
+Keep the existing host-managed `wg-proton` tunnel and protected `seedbox_vpn` bridge. Add supervised port allocation and renewal using Proton's supported NAT-PMP setup. Confirm that the account, P2P server and WireGuard profile permit forwarding when provisioning it. Treat the returned port and lease as runtime state; `TORRENT_CLIENT_PEER_PORT=51413` alone does not allocate an incoming port. [Proton manual port-forwarding guide](https://protonvpn.com/support/port-forwarding-manual-setup)
+
+Coordinate the TCP/UDP mapping, the torrent client's listening port and a narrow host forwarding rule into its container. Permit new peer traffic only from `wg-proton` to that active destination and port. Do not publish the browser/RPC listener or forward peers from the home WAN or Netcup. Keep the existing guard, management routes and IPv6 restrictions. Disable competing client-side router port discovery and random port selection; reconcile the listening port after daemon restart so the static startup default cannot override the active allocation.
+
+Reacquire and reconcile the allocation after tunnel reconnection or Seedbox restart, including changed addresses, ports and container destinations. Retire stale incoming rules when the lease or destination is no longer valid. A mapping failure must not weaken VPN-only egress. Give the owner redacted operational status for allocation, renewal and synchronization failures. Document provisioning and rollback with the implementation.
+
+### MaM authorization through the torrent connection
+
+The MaM staff reply supplied by the owner on December 11 approves Proton-assigned IP addresses and requires dynamic seedbox authorization for this separate-browser/home-server setup. Provider approval and incoming peer forwarding do not perform that authorization. MaM remains a required v1 acceptance tracker even when the owner browses from a different internet connection.
+
+Run the updater through the same Proton exit as the torrent client, using Proton DNS and the same protection against direct fallback. Use a dedicated MaM session permitted to update the dynamic seedbox address. Keep its credentials outside Git, preserve refreshed session state with restricted permissions, and redact cookies and passkeys from diagnostics. Do not reuse the owner's ordinary browser session.
+
+Before implementation, check MaM's current **Dynamic Seedbox API Walkthrough and Scripts** linked in the staff reply for the session restrictions, response format, cookie renewal and update limits. Those authenticated instructions were not available during this planning check. Record the verified contract in the child issue before marking it ready for implementation. Recover automatically from ordinary exit-address changes within that contract; honor rate limits and distinguish a retryable delay from a session that needs owner attention. An updater restart must preserve session state and the next permitted update time. This work does not add automated torrent discovery or submission.
+
+### New acceptance evidence
+
+| PRD scenario | Checks to add with implementation | Live evidence in #28 |
+| --- | --- | --- |
+| AC-CONNECT-01 | Exercise allocation, renewal, expiry/failure, changed ports, container restart and tunnel loss/recovery with controlled responses. In isolated network namespaces, allow the current peer destination through Proton and reject stale ports, other interfaces and browser/RPC ingress. Retain the VPN leak checks. | A controlled external peer initiates a connection through Proton and receives verified torrent data, initially and after Seedbox restart and VPN reconnection. Record the addresses and ports before and after; test a changed allocation. Recheck VPN protection with the new rules active. |
+| AC-ADD-01-MAM | With a local API fixture, cover registration, unchanged address, changed address, refreshed cookie persistence, update throttling across restart, invalid session and network failure. Verify protected routing without using real account credentials in CI. | Browse MaM from a different connection while a MaM torrent announces successfully, downloads and seeds. Change the Seedbox's Proton exit in an agreed window, respect MaM's update limit, and confirm automatic authorization recovery and a subsequent successful announce. Record the observed update interval without secrets. |
+
+Keep the earlier passed results as historical evidence. Leave these new checks open until they run against the reviewed deployment. Changing the shared Proton tunnel interrupts other services' outbound internet access, so arrange the live window separately; this planning change does not authorize or perform that interruption.

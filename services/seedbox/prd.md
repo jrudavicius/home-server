@@ -2,7 +2,7 @@
 
 V1 implementation and live acceptance are in progress. [Implementation spec](https://github.com/jrudavicius/home-server/issues/14) · [Live acceptance](https://github.com/jrudavicius/home-server/issues/28)
 
-Last updated 2026-12-10.
+Last updated 2026-12-11.
 
 ## Purpose
 
@@ -33,6 +33,9 @@ The VPN protects the Home Server’s torrent traffic in both cases. If VPN prote
 | ADD-01 | Accept a manually uploaded `.torrent` file from any tracker. In the client’s default view for that torrent, show its size, torrent ratio, current status, and other available details. |
 | FILE-01 | When a download finishes, keep seeding the original until the owner stops the torrent. Let the owner copy the completed files to a personal device through private, authenticated file access at home or away while seeding continues. |
 | PRIV-01 | Send all torrent traffic through the VPN, including peer traffic, tracker requests, and torrent-related DNS lookups. Block that traffic whenever VPN protection is unavailable. |
+| CONNECT-01 | Allow other peers to initiate connections to the Seedbox through its VPN. Restore this capability automatically after a Seedbox restart or VPN reconnection. |
+
+**MaM support under ADD-01:** After initial account setup, the owner can download and seed MyAnonamouse (MaM) torrents while browsing MaM from another internet connection. Ordinary changes to the Seedbox's VPN address are handled automatically, subject to MaM's update limits.
 
 ## Success and acceptance criteria
 
@@ -44,6 +47,8 @@ Use a torrent with an available seed so the download can complete. The scenarios
 | AC-ADD-01 | ADD-01 | Upload a `.torrent` file from a tracker the owner chooses and start the download. In the selected torrent’s default built-in view, read its size, native torrent ratio, current status, and other available details. Observe the status change from downloading to seeding. During a partial download and again while seeding, the displayed ratio must match the client’s reported per-torrent ratio at the displayed precision. A matching zero passes for this transfer. |
 | AC-FILE-01 | FILE-01 | Add a new torrent using the normal defaults. Verify that neither a ratio limit nor an idle-time limit will stop seeding. Once the download finishes, authenticate and copy a completed file to a personal device over the home network. Repeat with the same file from away over the documented private file-access connection. Both copies must match the original, and the torrent must keep seeding. Signed-out reads of that file must be denied on both paths. While away, disconnect the file-access connection and attempt a fresh read of the same file over a new connection using valid file-access credentials. The read must fail. Stop the torrent and confirm that seeding stops. |
 | AC-PRIV-01 | PRIV-01 | During a protected transfer, verify that peer traffic, tracker requests, and torrent-related DNS lookups use the VPN. Begin observing the ordinary uplink before starting the Seedbox with the VPN unavailable. In a separate run, begin observing before interrupting the VPN during an active transfer. Keep observing continuously until protection returns in each run. During each outage, trigger and confirm a peer connection attempt, a tracker request, and a fresh, uncached torrent-related DNS lookup from the Seedbox. No direct torrent traffic may appear on the ordinary uplink at any point in either run. |
+| AC-CONNECT-01 | CONNECT-01 | An external peer can initiate a connection and receive data from a seeding torrent through the VPN. Repeat after restarting the Seedbox and reconnecting the VPN, including when its address or assigned port changes. All connections remain subject to PRIV-01. |
+| AC-ADD-01-MAM | ADD-01 | A MaM torrent announces successfully, downloads, and continues seeding while the browser uses another internet connection. After the Seedbox's VPN address changes, tracker authorization recovers automatically within MaM's permitted update interval. |
 
 ## Future features and deferred needs
 
@@ -52,7 +57,6 @@ The following needs are outside v1 and may be considered later.
 - **Magnet links and file selection:** Add a whole torrent by magnet link. Add a multi-file torrent paused and choose files before downloading, including when using a magnet link. Show selected-file completion separately and keep the selected files seeding.
 - **Automatic submission:** Discover and submit torrents from configured feeds using selection rules.
 - **Saved torrent files:** Save submitted metadata for private retrieval and re-import. Keep each saved torrent file until the owner explicitly deletes it, even after the torrent or downloaded content is removed.
-- **Incoming peer connections:** Let an external peer initiate a connection through the VPN after startup and reconnection, including when the VPN address or assigned peer port changes.
 - **Private-torrent peer discovery:** Restrict announcements and peer discovery to each private torrent’s authorized trackers. Suppress DHT, peer exchange, and local discovery for that torrent at startup, after restart or reconnection, and alongside public torrents.
 - **Pause, resume, removal, and deletion:** Pause, resume, or remove a torrent and preserve deliberate pauses across interruptions and restarts. Keep downloaded files by default on removal. Make deletion a separate choice that explains the effects on seeding and other consumers.
 - **Queues and scheduling:** Manually order waiting downloads, preserve that order across restarts, and admit the next eligible torrent within a two-download limit, including during recovery. Leave active downloads running and deliberately paused torrents stopped when the order changes. Add advanced scheduling and automatic queue priorities.
@@ -65,7 +69,7 @@ The following needs are outside v1 and may be considered later.
 - **Bandwidth controls:** Set separate aggregate upload and download ceilings in the browser and preserve them across restarts. Add scheduled, per-torrent, and per-tracker limits.
 - **Free-space reserve:** Pause downloads before a configured reserve is consumed, preserve existing content, keep automatic deletion off by default, continue seeding when possible, and tell the owner when to free space.
 - **Missing or replaced storage:** Hold affected transfers if the intended disk is missing at startup or lost during use. Prevent writes to a fallback disk, preserve state, and notify the owner. Resume eligible work when the original returns and require explicit recovery for a replacement.
-- **Automatic recovery:** After a VPN or storage outage, restart, or power interruption, resume previously running, eligible torrents within five minutes of protection and storage returning. Preserve deliberate stops and alert the owner if recovery fails.
+- **Broader transfer recovery:** Beyond the incoming-connection and MaM authorization recovery required above, resume previously running, eligible torrents within five minutes of protection and storage returning after a VPN or storage outage, restart, or power interruption. Preserve deliberate stops and alert the owner if recovery fails.
 - **Reinstallation and disk loss:** Restore the torrent list, queue order, settings, saved torrent files, and seeding state so surviving content can seed again. Recovering all downloaded content after a disk failure would also require a content backup.
 - **External alerts:** Notify the owner through an external channel about persistent VPN failure, low or missing storage, tracker problems, or failed automatic recovery. Include the action needed.
 - **Multiple administrators or collections:** Give additional users administrative access or separate torrent collections.
