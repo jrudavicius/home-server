@@ -7,8 +7,7 @@ if [ -z "${USER:-}" ] || [ -z "$(cat "${FILE__PASS:?}")" ]; then
     exit 1
 fi
 
-# Prepare just the new download directories. Existing permissions and
-# inherited ACLs also govern read access through the completed SFTP export.
+# Prepare missing download directories and preserve existing permissions.
 for dir in /downloads/incomplete /downloads/complete; do
     if [ ! -d "$dir" ]; then
         mkdir -p "$dir"
