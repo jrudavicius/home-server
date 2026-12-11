@@ -295,6 +295,9 @@ def main():
         seed(client, env, "seed-in-place")
         networks = json.loads(run("docker", "inspect", "-f", "{{json .NetworkSettings.Networks}}", client_id))
         vpn_ip = networks[project + "_seedbox_vpn"]["IPAddress"]
+        with (FIXTURES / "peer-bindings.py").open() as checks:
+            subprocess.run(["docker", "exec", "-i", client_id, "python3", "-", vpn_ip],
+                           stdin=checks, env=env, check=True)
         allocated_port = 45123
         run("docker", "exec", client_id, "python3", "/seedbox/sync-peer-port.py", str(allocated_port), vpn_ip)
         before = completed_state(client, env, password, allocated_port)
