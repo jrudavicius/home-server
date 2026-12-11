@@ -5,13 +5,14 @@ import subprocess
 import sys
 
 
+address = sys.argv[1]
 for protocol in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
     with socket.socket(socket.AF_INET, protocol) as occupied:
-        occupied.bind(("0.0.0.0", 0))
+        occupied.bind((address, 0))
         if protocol == socket.SOCK_STREAM:
             occupied.listen()
         port = str(occupied.getsockname()[1])
-        sync = [sys.executable, "/seedbox/sync-peer-port.py", port, sys.argv[1]]
+        sync = [sys.executable, "/seedbox/sync-peer-port.py", port, address]
         result = subprocess.run(sync, capture_output=True, text=True, timeout=20)
         assert result.returncode and "peer socket belongs to another process" in result.stderr, result.stderr
 
