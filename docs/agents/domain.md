@@ -14,6 +14,10 @@ Use glossary terms in requirements, issues, plans, code discussions, and test de
 
 Keep `GLOSSARY.md` a glossary. Product requirements belong in product documents, and implementation decisions belong in the relevant spec or ADR.
 
+## Designing services
+
+Describe the Home Server capability in the service's requirements. For a platform service, use a comparable AWS service as a reference when it helps identify what the operator needs to provide. Prefer configuring existing software that meets those requirements. Record the chosen tools and their roles in the technical design.
+
 ## Record decisions when warranted
 
 Create an ADR only when a choice is costly to reverse, would be surprising without context, and reflects a real trade-off. Use the domain-modeling skill's ADR format.
