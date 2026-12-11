@@ -13,6 +13,10 @@ from daemon import RPC_DIR, UNCERTAIN_WRITER
 
 
 ORDER = threading.Lock()
+# Headers emitted by Transmission 4.1.4, including RPC version negotiation for the CLI.
+RESPONSE_HEADERS = ("Allow", "Cache-Control", "Content-Encoding", "Content-Security-Policy",
+                    "Content-Type", "Expires", "Last-Modified", "Location", "WWW-Authenticate",
+                    "X-Frame-Options", "X-Transmission-Session-Id", "X-Transmission-Rpc-Version")
 HOP_HEADERS = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te",
                "trailer", "transfer-encoding", "upgrade", "content-length"}
 
@@ -80,12 +84,13 @@ class Gateway(BaseHTTPRequestHandler):
                 result = reply.read()
                 if mark:
                     UNCERTAIN_WRITER.unlink()
+            length = int(reply.getheader("Content-Length", "0")) if self.command == "HEAD" else len(result)
             self.send_response(reply.status)
-            for key, value in end_to_end(reply.headers):
-                if key.lower() not in ("server", "date"):
-                    self.send_header(key, value)
-            length = reply.getheader("Content-Length", "0") if self.command == "HEAD" else str(len(result))
-            self.send_header("Content-Length", length)
+            for key in RESPONSE_HEADERS:
+                value = reply.getheader(key)
+                if value is not None:
+                    self.send_header(key, value.replace("\r", "").replace("\n", ""))
+            self.send_header("Content-Length", str(length))
             self.end_headers()
             self.wfile.write(result)
         except (OSError, http.client.HTTPException):

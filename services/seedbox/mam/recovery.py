@@ -73,7 +73,7 @@ class RPC:
                     self.headers["X-Transmission-Session-Id"] = token
                     self.generation = hashlib.sha256(token.encode()).hexdigest()
                     continue
-                if (response.status == 409 or
+                if (response.status in (401, 403, 409) or
                         (response.status == 503 and response.getheader("X-Seedbox-Dispatch") == "not-sent")):
                     raise NotSent("Daemon unavailable before dispatch")
                 if response.status != 200:

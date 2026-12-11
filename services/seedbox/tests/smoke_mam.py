@@ -21,7 +21,9 @@ SERVICE = Path(__file__).resolve().parents[1]
 FIXTURES = SERVICE / "tests/fixtures"
 TRACKER = "http://tracker.fixture.test:8081"
 OTHER = "http://unknown.fixture.test:8081"
-USER, PASSWORD = "owner-fixture", "fixture-password"
+USER = "owner-fixture"
+PASSWORD_FILE = FIXTURES / "seedbox-access-password.txt"
+PASSWORD = PASSWORD_FILE.read_text()
 
 
 def until(check, description, seconds=45):
@@ -56,11 +58,11 @@ class Stack:
         self.sync.chmod(0o777)  # UID 1000 in the worker creates disposable barriers here.
         self.policy = directory / "tracker-policy.json"
         self.configure(True)
-        for name, value in (("torrent-client-username", USER), ("seed", "fixture-seed"), ("password", PASSWORD), ("token", "fixture-token")):
+        for name, value in (("torrent-client-username", USER), ("seed", "fixture-seed"), ("token", "fixture-token")):
             (directory / name).write_text(value)
         self.env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT") if k in os.environ}
         self.env.update(MAM_SECRET_PATH=str(directory), MAM_SYNC_DIR=str(self.sync),
-                        TORRENT_CLIENT_USERNAME=USER, TORRENT_CLIENT_USER_PASSWORD_FILE=str(directory / "password"))
+                        TORRENT_CLIENT_USERNAME=USER, TORRENT_CLIENT_USER_PASSWORD_FILE=str(PASSWORD_FILE))
         self.command = ["docker", "compose", "-p", "mam-" + uuid.uuid4().hex[:12],
                         "--env-file", str(SERVICE / ".env.example"), "-f", str(SERVICE / "docker-compose.yml"),
                         "-f", str(FIXTURES / "mam.yml")]

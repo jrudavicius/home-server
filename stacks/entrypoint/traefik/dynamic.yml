@@ -42,7 +42,7 @@ http:
 
     mousehole:
       # v0.6.0 uses absolute /web assets and root-relative API requests.
-      rule: 'Host(`mousehole.home.arpa`) && (Path(`/`) || PathPrefix(`/web/`) || Path(`/state`) || Path(`/events`) || Path(`/config`) || Path(`/login`) || Path(`/logout`) || Path(`/updates`) || Path(`/cookie`))'
+      rule: 'Host(`mousehole.home.arpa`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`) && (Path(`/`) || PathPrefix(`/web/`) || Path(`/state`) || Path(`/events`) || Path(`/config`) || Path(`/login`) || Path(`/logout`) || Path(`/updates`) || Path(`/cookie`))'
       entryPoints: [web]
       priority: 40
       service: mousehole

@@ -8,6 +8,8 @@ import ipaddress
 MAX_AGE = 2 * 300 + 10
 CHECK = "Check the last response in Mousehole and the next scheduled contact."
 REPAIRS = {
+    "no session cookie": "Install the dedicated API session cookie in Mousehole.",
+    "invalid session - other": "Check the dedicated session and replace its cookie if invalid.",
     "invalid session - asn mismatch": "Manage the existing session and add its ASN using this Proton exit address.",
     "invalid session - ip mismatch": "Create a dedicated API session with ASN locking and replace the cookie.",
     "incorrect session type - not allowed this function": "Enable Allow Session to set Dynamic Seedbox for the dedicated session.",
@@ -63,7 +65,7 @@ def verdict(state, now):
         return Verdict(at=at, ip=ip)
     if status == 200 and success is True and msg in ("Completed", "No change"):
         return Verdict("Authorization accepted", "Observe the subsequent tracker announce.", at, ip)
-    if status == 429 and success is False:
+    if status == 429 and success is False and msg.strip().lower() == "last change too recent":
         return Verdict("Authorization throttled", "Wait for MaM’s hourly IP-change limit and the next automatic contact.", at, ip)
     if status == 403 and success is False:
         action = REPAIRS.get(msg.strip().lower(), "Check the dedicated API session, permission and ASN in Mousehole.")

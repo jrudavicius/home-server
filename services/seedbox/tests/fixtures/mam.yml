@@ -58,6 +58,10 @@ services:
         aliases: [tracker.fixture.test, backup.fixture.test, unknown.fixture.test]
       default: {}
 
+secrets:
+  mousehole_password:
+    file: ./tests/fixtures/seedbox-access-password.txt
+
 networks: !override
   default: {}
   seedbox_ui:
