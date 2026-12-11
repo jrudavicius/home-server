@@ -93,13 +93,14 @@ SSH session and arrange a timed rollback before activating the guard or routes.
 8. Once the guard and tunnel pass, create the protected torrent client bridge:
 
    ```sh
-   docker network create --driver bridge --ipv6=false transmission_vpn
+   docker network create --driver bridge --ipv6=false seedbox_vpn
    ```
 
-   Use the [Seedbox cutover order](../../services/seedbox/README.md#cut-over-from-media)
-   to transfer the existing profile, password and downloads. Keep the
-   existing internal `transmission_ui` bridge. Remove the old empty
-   `transmission_lan` macvlan only after the new deployment is verified.
+   Follow the [Seedbox v1 provisioning order](../../services/seedbox/README.md#provision-and-deploy-v1).
+   Deploy entrypoint first to create the internal, IPv6-disabled `seedbox_ui`
+   bridge, then deploy the torrent client with its provisioned profile, password
+   file and download directories. If `seedbox_vpn` already exists, inspect its
+   bridge driver and disabled IPv6 setting before using it.
 9. Set both VPN profiles to autoconnect and enable the guard unit. Reboot and
    recheck private SSH, services, DNS, egress, and the kill switch. Test a real
    change of uplink separately; namespace tests do not prove Wi-Fi credentials

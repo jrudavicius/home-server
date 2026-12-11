@@ -152,7 +152,7 @@ It runs unit tests and five isolated Docker smoke suites:
 - Grafana rules and dashboards with the default empty receiver.
 - The same Grafana rules with the Discord overlay, checking actual delivery to
   a local receiver after a synthetic fatal log.
-- Public webhook routing and private Seedbox access, including a media-to-Seedbox handover, stock browser upload, inspection, seeding, rollback and a second cutover with the same files.
+- Public webhook routing and private Seedbox access, including fresh authenticated browser access, stock upload and inspection, seeding after restart, blocked hosts and paths, and independent Plex availability.
 
 The configuration job also starts a disposable SFTP server. Both device keys must
 copy the completed file. The server must deny writes, access to incomplete files,
@@ -174,7 +174,7 @@ python3 -m unittest discover -s services/seedbox/tests -v
 python3 services/seedbox/tests/smoke_seedbox_sftp.py
 ```
 
-For the browser and handover smoke, install the Playwright and torf versions in the CI workflow and use its Chrome browser channel. Run `python3 services/seedbox/tests/smoke_seedbox_access.py /path/to/previous-release/stacks/media` with both `stacks/media` and `stacks/entrypoint` from pre-cutover revision `534c0f301e10505e43f7b8a3ecdb61672a32df44`. The rehearsal uses disposable volumes and an ephemeral loopback port. After rollback, it signs in through the restored proxy at the former hostname and checks the retained torrent.
+For the fresh Seedbox browser smoke, install the Playwright and torf versions in the CI workflow and use its Chrome browser channel. Run `python3 services/seedbox/tests/smoke_seedbox_access.py`. It starts the current independent media stack and a new Seedbox profile with disposable volumes and loopback-only browser ports. It verifies anonymous access is denied, the authenticated torrent list starts empty, browser upload and inspection work, completed files keep seeding after restart with matching checksums, and Plex stays available while the torrent client is stopped and restarted. No previous release checkout or pre-v1 configuration is needed.
 
 The Komodo push webhook can deploy as soon as `main` advances. The
 [main branch ruleset](../.github/rulesets/main.json) requires a pull request,

@@ -72,7 +72,7 @@ sudo chmod -R go-rwx /srv/komodo/recovery
 Include that exported directory in the encrypted off-host backup, refreshing it
 after key rotations. Keep the encryption recovery key separately accessible.
 The generated `komodo-bootstrap-config` volume can be recreated from
-`bootstrap.env`. Application volumes, media, Transmission's password file, and
+`bootstrap.env`. Application volumes, media, the torrent client's password file, and
 Periphery host files need their own backup policy; a Komodo database snapshot
 does not contain them.
 

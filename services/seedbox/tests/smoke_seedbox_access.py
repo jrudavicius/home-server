@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Exercise the owner's stock Transmission web interface through the production proxy."""
+"""Exercise a fresh Seedbox through its production proxy and stock torrent client UI."""
 
-import argparse
 import base64
 from contextlib import ExitStack
 import http.client
@@ -9,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import tempfile
 import time
@@ -23,7 +21,7 @@ from torf import Torrent
 SERVICE = Path(__file__).resolve().parents[1]
 ROOT = SERVICE.parents[1]
 FIXTURES = SERVICE / "tests/fixtures"
-LEGACY_HOST = "old-torrents.test"
+BLOCKED_HOST = "blocked-seedbox.test"
 
 
 def read_list(address, headers, path):
@@ -102,7 +100,7 @@ def check_upload(address, username, password, headers, plex_address):
                 page.reload()
             assert isinstance(refreshed.value.json()["result"]["torrents"], list)
             expect(page).to_have_url(base + "/seedbox/web/")
-            expect(page.locator("#torrent-list").get_by_text("retained-from-media", exact=True)).to_be_visible()
+            assert authenticated_list(address, headers) == []
 
             page.get_by_role("button", name="Open torrent").click()
             dialog = page.get_by_role("dialog")
@@ -136,8 +134,9 @@ def check_upload(address, username, password, headers, plex_address):
               "Inspector size, ratio, downloading state, tracker and announce result verified.")
 
 
-def check_owner_login(address, username, password, retained_hash, path="/seedbox/rpc", host=None):
-    headers = {"Host": host} if host else {}
+def check_owner_login(address, username, password, completed_hash=None):
+    path = "/seedbox/rpc"
+    headers = {}
     for _ in range(60):
         try:
             status, _, _ = read_list(address, headers, path)
@@ -150,18 +149,21 @@ def check_owner_login(address, username, password, retained_hash, path="/seedbox
                 raise AssertionError(f"Anonymous torrent-list request returned {status}, expected 401")
         time.sleep(1)
     else:
-        raise AssertionError(f"Transmission did not return its authentication challenge at {host or address}{path}")
+        raise AssertionError(f"The torrent client did not return its authentication challenge at {address}{path}")
 
     credentials = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
     headers["Authorization"] = f"Basic {credentials}"
     torrents = authenticated_list(address, headers, path)
-    assert any(row["hash_string"] == retained_hash and row["status"] == 6 for row in torrents), torrents
-    print(f"Owner login at {host or address}{path} returned the retained, seeding torrent.")
+    if completed_hash is None:
+        assert torrents == [], torrents
+    else:
+        assert any(row["hash_string"] == completed_hash and row["status"] == 6 for row in torrents), torrents
+    print(f"Owner login at {address}{path} returned the expected torrent list.")
     return headers
 
 
-def check_access(address, username, password, plex_address, retained_hash):
-    headers = check_owner_login(address, username, password, retained_hash)
+def check_access(address, username, password, plex_address):
+    headers = check_owner_login(address, username, password)
     connection = http.client.HTTPConnection(address, timeout=5)
     try:
         connection.request("GET", "/seedbox/web/")
@@ -172,19 +174,19 @@ def check_access(address, username, password, plex_address, retained_hash):
         connection.close()
 
     check_upload(address, username, password, headers, plex_address)
-    check_retired_routes(address, headers)
+    check_blocked_routes(address, headers)
 
 
-def check_retired_routes(address, headers):
-    # Try old bookmarks with valid owner credentials and session ID, without following redirects.
-    old_paths = ("/transmission/", "/transmission/web/", "/transmission/rpc")
-    retired_host_paths = ("/", *old_paths, "/seedbox/", "/seedbox/web/", "/seedbox/rpc")
+def check_blocked_routes(address, headers):
+    # Use valid owner credentials and session ID, without following redirects.
+    direct_paths = ("/transmission/", "/transmission/web/", "/transmission/rpc")
+    blocked_host_paths = ("/", *direct_paths, "/seedbox/", "/seedbox/web/", "/seedbox/rpc")
     connection = http.client.HTTPConnection(address, timeout=5)
     try:
         for host, paths in (
-            (address, old_paths),
-            ("transmission.home.arpa", retired_host_paths),
-            (LEGACY_HOST, retired_host_paths),
+            (address, direct_paths),
+            ("transmission.home.arpa", blocked_host_paths),
+            (BLOCKED_HOST, blocked_host_paths),
         ):
             for path in paths:
                 auth = {**headers, "Host": host}
@@ -209,35 +211,31 @@ def seed(compose, env, name):
                        stdin=checks, env=env, check=True)
 
 
-def retained_state(compose, env, password):
-    client = [*compose, "exec", "-T", "-e", f"TR_AUTH={env['TRANSMISSION_USERNAME']}:{password}", "torrent-client"]
+def completed_state(compose, env, password):
+    client = [*compose, "exec", "-T", "-e", f"TR_AUTH={env['TORRENT_CLIENT_USERNAME']}:{password}", "torrent-client"]
     for _ in range(60):
         info = subprocess.run([*client, "transmission-remote", "127.0.0.1:9091", "--authenv",
                                "--json", "--torrent", "all", "--info"], capture_output=True, env=env)
         if info.returncode == 0:
             rows = json.loads(info.stdout)["result"]["torrents"]
             for row in rows:
-                if row["name"] == "retained-from-media" and row["status"] == 6 and row["percent_done"] == 1:
+                if row["name"] == "seed-in-place" and row["status"] == 6 and row["percent_done"] == 1:
                     hashes = subprocess.check_output([*client, "sha256sum",
-                        "/downloads/complete/retained-from-media/first",
-                        "/downloads/complete/retained-from-media/second"], env=env)
+                        "/downloads/complete/seed-in-place/first",
+                        "/downloads/complete/seed-in-place/second"], env=env)
                     return row["hash_string"], hashes
         time.sleep(1)
-    raise AssertionError("The retained torrent did not resume seeding")
+    raise AssertionError("The completed torrent did not resume seeding")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("previous_media", type=Path, help="Pre-cutover stacks/media directory from PR #78")
-    previous = parser.parse_args().previous_media.resolve()
     project = "seedbox-access-" + uuid.uuid4().hex[:12]
-    old_project = project + "-custom"
     secret = FIXTURES / "seedbox-access-password.txt"
     password = secret.read_text()
     env = {key: value for key, value in os.environ.items()
            if key in ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT")}
-    env.update(TRANSMISSION_USERNAME=project, TRANSMISSION_USER_PASSWORD_FILE=str(secret),
-               TRANSMISSION_TRAEFIK_HOST=LEGACY_HOST, SEEDBOX_TEST_ID=project)
+    env.update(TORRENT_CLIENT_USERNAME=project, TORRENT_CLIENT_USER_PASSWORD_FILE=str(secret),
+               ENTRYPOINT_BLOCKED_HOST=BLOCKED_HOST, SEEDBOX_TEST_ID=project)
 
     def run(*command):
         return subprocess.check_output(command, env=env, text=True).strip()
@@ -250,51 +248,24 @@ def main():
 
     stacks = tomllib.loads((ROOT / "komodo/stacks.toml").read_text())["stack"]
     stack = next(s["config"] for s in stacks if s["name"] == "seedbox")
-    stack_directory = ROOT / stack["run_directory"]
-    new = compose(stack_directory, project, stack["file_paths"])
-    service = json.loads(run(*new, "config", "--format", "json"))["services"]["torrent-client"]
+    client = compose(ROOT / stack["run_directory"], project, stack["file_paths"])
+    service = json.loads(run(*client, "config", "--format", "json"))["services"]["torrent-client"]
     env["SEEDBOX_BACKEND_ALIAS"] = service["container_name"]
-    old = compose(previous, old_project, ["docker-compose.yml", "docker-compose.seedbox-v1.yml"])
-    overlay = ["-f", str(FIXTURES / "seedbox-access.yml")]
-    old += [*overlay, "-f", str(FIXTURES / "legacy-media.yml")]
-    new += overlay
-
-    def check_handover(expected_status):
-        hook = shlex.split(stack["pre_deploy"]["command"])
-        # Match by project/service alone, then by fixed name alone (custom -p).
-        for legacy_project, legacy_name in (
-            (old_project, project + "-unused"),
-            (project + "-media", project + "-media-torrent-client"),
-        ):
-            command = [*hook, legacy_project, legacy_name]
-            result = subprocess.run(command, cwd=stack_directory, env=env)
-            assert result.returncode == expected_status, (command, result.returncode, expected_status)
-
-    def owners():
-        return run("docker", "ps", "--filter", f"volume={project}-profile",
-                   "--format", '{{.Label "com.docker.compose.project"}}').splitlines()
+    client += ["-f", str(FIXTURES / "seedbox-access.yml")]
+    media = compose(ROOT / "stacks/media", project + "-media", ["docker-compose.yml"])
+    media += ["-f", str(FIXTURES / "media.yml")]
 
     with ExitStack() as cleanup:
-        for suffix in ("profile", "downloads", "watch"):
-            volume = f"{project}-{suffix}"
-            run("docker", "volume", "create", volume)
-            cleanup.callback(run, "docker", "volume", "rm", volume)
-        for command in (old, new):
+        # Tear down the proxy before the media project removes its shared bridge.
+        for command in (media, client):
             cleanup.callback(run, *command, "down", "--volumes", "--remove-orphans")
-        run(*old, "up", "-d", "--wait", "--wait-timeout", "120",
-            "streaming-server", "torrent-client", "reverse-proxy", "landing-page")
-        run(*old, "exec", "-T", "torrent-client", "curl", "--silent", "--show-error", "--output", "/dev/null",
-            "--retry-connrefused", "--retry", "60", "--retry-delay", "1", "http://127.0.0.1:9091/transmission/web/")
-        assert owners() == [old_project]
-        plex_address = run(*old, "port", "streaming-server", "32400")
-        plex_id = run(*old, "ps", "-q", "streaming-server")
-        address = run(*old, "port", "reverse-proxy", "80")
-        # Restore each release on the same private listener allocated by Docker.
-        env["SEEDBOX_TEST_HTTP_PORT"] = env["TRAEFIK_HTTP_PORT"] = address.split(":")[1]
+        run(*media, "up", "-d", "--wait", "--wait-timeout", "120")
+        plex_address = run(*media, "port", "streaming-server", "32400")
+        plex_id = run(*media, "ps", "-q", "streaming-server")
         env["PLEX_PORT"] = plex_address.split(":")[1]
 
         def check_plex():
-            assert run(*old, "ps", "--status", "running", "-q", "streaming-server") == plex_id
+            assert run(*media, "ps", "--status", "running", "-q", "streaming-server") == plex_id
             connection = http.client.HTTPConnection(plex_address, timeout=5)
             try:
                 connection.request("GET", "/identity")
@@ -303,52 +274,33 @@ def main():
             finally:
                 connection.close()
 
-        seed(old, env, "retained-from-media")
-        before = retained_state(old, env, password)
-        check_owner_login(address, project, password, before[0], "/transmission/rpc", LEGACY_HOST)
         check_plex()
+        run(*client, "up", "-d", "--wait", "--wait-timeout", "60", "reverse-proxy")
+        address = run(*client, "port", "reverse-proxy", "80")
+        env["TRAEFIK_HTTP_PORT"] = address.split(":")[1]
+        run(*client, "up", "-d", "--wait", "--wait-timeout", "60", "landing-page", "torrent-client")
+        check_access(address, project, password, plex_address)
+        client_id = run(*client, "ps", "-q", "torrent-client")
+        ports = json.loads(run("docker", "inspect", "--format", "{{json .NetworkSettings.Ports}}", client_id))
+        assert not any(ports.values()), ports
+        # Probe the disposable proxy even if the test host already uses port 9091.
+        direct = subprocess.run([*client, "exec", "-T", "torrent-client", "curl", "--silent",
+                                 "--noproxy", "*", "--max-time", "5", "http://reverse-proxy:9091/"],
+                                env=env, stdout=subprocess.DEVNULL)
+        assert direct.returncode == 7, f"Expected port 9091 to refuse connections, got {direct.returncode}"
 
-        def cut_over_to_seedbox():
-            check_handover(1)
-            run(*old, "stop", "torrent-client")
-            assert owners() == []
-            check_handover(1)
-            run(*old, "rm", "-f", "torrent-client")
-            check_handover(0)
-            run(*old, "rm", "--stop", "-f", "landing-page", "reverse-proxy")
-            check_plex()
-
-            run(*new, "up", "-d", "--wait", "--wait-timeout", "60", "reverse-proxy", "landing-page")
-            run(*new, "up", "-d", "--wait", "--no-deps", "torrent-client")
-            assert owners() == [project]
-            assert retained_state(new, env, password) == before
-            # Probe the disposable proxy even if the test host uses port 9091.
-            retired = subprocess.run([*new, "exec", "-T", "torrent-client", "curl", "--silent",
-                                      "--noproxy", "*", "--max-time", "5", "http://reverse-proxy:9091/"],
-                                     env=env, stdout=subprocess.DEVNULL)
-            assert retired.returncode == 7, f"Expected a connection refusal on the old listener, got {retired.returncode}"
-
-        cut_over_to_seedbox()
-        check_access(address, project, password, plex_address, before[0])
-        seed(new, env, "seed-in-place")
+        seed(client, env, "seed-in-place")
+        before = completed_state(client, env, password)
         check_plex()
-
-        # Reverse the handover against the same three volumes and password.
-        run(*new, "rm", "--stop", "-f", "torrent-client", "landing-page", "reverse-proxy")
-        assert owners() == []
-        run(*old, "up", "-d", "--wait", "reverse-proxy", "landing-page")
-        run(*old, "up", "-d", "--no-deps", "torrent-client")
-        assert owners() == [old_project]
-        assert retained_state(old, env, password) == before
-        check_owner_login(address, project, password, before[0], "/transmission/rpc", LEGACY_HOST)
+        run(*client, "stop", "torrent-client")
         check_plex()
-        # Repeat the explicit deployments using exactly the same files and environment.
-        cut_over_to_seedbox()
+        run(*client, "up", "-d", "--wait", "--no-deps", "torrent-client")
+        assert completed_state(client, env, password) == before
         headers = check_owner_login(address, project, password, before[0])
-        check_retired_routes(address, headers)
+        check_blocked_routes(address, headers)
         check_plex()
-        print("Handover, rollback and retry each kept a single profile owner, the seeding info hash, "
-              "both file checksums and the running Plex instance.")
+        print("Fresh authenticated browser upload and inspection passed. Completed files kept seeding "
+              "with matching checksums after restart; Plex stayed available independently.")
 
 
 if __name__ == "__main__":

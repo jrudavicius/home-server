@@ -9,11 +9,11 @@ services:
     # Provision only after the Pi's host VPN guard passes its acceptance checks.
     # A bridge keeps egress inside the host firewall on either home's subnet.
     networks:
-      transmission_vpn:
+      seedbox_vpn:
         gw_priority: 1
-      transmission_ui: {}
+      seedbox_ui: {}
     dns:
-      - ${TRANSMISSION_DNS:?Set TRANSMISSION_DNS to the Proton tunnel DNS address}
+      - ${TORRENT_CLIENT_DNS:?Set TORRENT_CLIENT_DNS to the Proton tunnel DNS address}
     sysctls:
       net.ipv6.conf.all.disable_ipv6: "1"
       net.ipv6.conf.default.disable_ipv6: "1"
@@ -21,13 +21,13 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=Europe/Vilnius
-      - USER=${TRANSMISSION_USERNAME:?Set TRANSMISSION_USERNAME}
-      - FILE__PASS=/run/secrets/transmission_user_password
-      - PEERPORT=${TRANSMISSION_PEER_PORT:-51413}
+      - USER=${TORRENT_CLIENT_USERNAME:?Set TORRENT_CLIENT_USERNAME}
+      - FILE__PASS=/run/secrets/torrent_client_user_password
+      - PEERPORT=${TORRENT_CLIENT_PEER_PORT:-51413}
     volumes:
       - ./start.sh:/seedbox/start.sh:ro
       - type: bind
-        source: ${TRANSMISSION_CONFIG_PATH:?Set TRANSMISSION_CONFIG_PATH}
+        source: ${TORRENT_CLIENT_CONFIG_PATH:?Set TORRENT_CLIENT_CONFIG_PATH}
         target: /config
         bind:
           create_host_path: false
@@ -42,18 +42,18 @@ services:
         bind:
           create_host_path: false
     secrets:
-      - transmission_user_password
+      - torrent_client_user_password
 
 secrets:
-  transmission_user_password:
-    file: ${TRANSMISSION_USER_PASSWORD_FILE:?Set TRANSMISSION_USER_PASSWORD_FILE}
+  torrent_client_user_password:
+    file: ${TORRENT_CLIENT_USER_PASSWORD_FILE:?Set TORRENT_CLIENT_USER_PASSWORD_FILE}
 
 networks:
   # Provisioned on the Pi after its VPN guard; see host/portable/README.md.
-  transmission_vpn:
+  seedbox_vpn:
     external: true
-    name: transmission_vpn
+    name: seedbox_vpn
   # Internal bridge owned by the entrypoint stack, with no internet gateway.
-  transmission_ui:
+  seedbox_ui:
     external: true
-    name: transmission_ui
+    name: seedbox_ui

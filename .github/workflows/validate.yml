@@ -72,22 +72,12 @@ jobs:
       - name: Public webhook boundary
         if: matrix.suite == 'private-access'
         run: python3 tests/smoke_private_access.py
-      - name: Check out the media and entrypoint stacks used before the Seedbox cutover
-        if: matrix.suite == 'private-access'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: 534c0f301e10505e43f7b8a3ecdb61672a32df44
-          path: previous-release
-          sparse-checkout: |
-            stacks/media
-            stacks/entrypoint
-          persist-credentials: false
-      - name: Seedbox handover, private browser access and seeding
+      - name: Fresh Seedbox private browser access, seeding and Plex independence
         if: matrix.suite == 'private-access'
         run: |
           python3 -m venv "$RUNNER_TEMP/seedbox-web"
           "$RUNNER_TEMP/seedbox-web/bin/pip" install playwright==1.65.3 torf==4.3.1
-          "$RUNNER_TEMP/seedbox-web/bin/python" services/seedbox/tests/smoke_seedbox_access.py previous-release/stacks/media
+          "$RUNNER_TEMP/seedbox-web/bin/python" services/seedbox/tests/smoke_seedbox_access.py
       - name: OpenBao deployment, credential rotation and snapshot recovery
         if: matrix.suite == 'openbao'
         run: python3 tests/smoke_openbao.py

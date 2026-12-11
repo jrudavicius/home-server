@@ -383,7 +383,7 @@ def main():
                 'KOMODO_WEBHOOK_SECRET', 'GRAFANA_ADMIN_PASSWORD'):
         env[key] = secrets.token_hex(24)
     env.update(KOMODO_INIT_ADMIN_USERNAME='smoke-admin', GRAFANA_ADMIN_USER='smoke-admin',
-               TRANSMISSION_USERNAME='smoke-user', KOMODO_HOST='http://control-plane:9120')
+               TORRENT_CLIENT_USERNAME='smoke-user', KOMODO_HOST='http://control-plane:9120')
     prefix = 'openbao-smoke-' + uuid.uuid4().hex[:12]
     with tempfile.TemporaryDirectory(prefix=prefix + '-', dir='/tmp') as temp:
         exercise(Path(temp).resolve(), prefix, env)

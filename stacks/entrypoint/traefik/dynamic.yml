@@ -35,7 +35,7 @@ http:
       service: log-dashboard
 
     seedbox:
-      rule: 'PathPrefix(`/seedbox/`) && !Host(`transmission.home.arpa`) && !Host(`{{ env "TRANSMISSION_TRAEFIK_HOST" | default "transmission.home.arpa" }}`)'
+      rule: 'PathPrefix(`/seedbox/`) && !Host(`transmission.home.arpa`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`)'
       entryPoints:
         - web
       priority: 10
@@ -43,7 +43,7 @@ http:
       service: seedbox
 
     landing-page:
-      rule: 'PathPrefix(`/`) && !Host(`transmission.home.arpa`) && !Host(`{{ env "TRANSMISSION_TRAEFIK_HOST" | default "transmission.home.arpa" }}`)'
+      rule: 'PathPrefix(`/`) && !Host(`transmission.home.arpa`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`)'
       entryPoints:
         - web
       priority: 1

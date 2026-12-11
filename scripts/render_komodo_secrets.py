@@ -11,7 +11,7 @@ import tempfile
 REQUIRED = (
     "GRAFANA_ADMIN_USER",
     "GRAFANA_ADMIN_PASSWORD",
-    "TRANSMISSION_USERNAME",
+    "TORRENT_CLIENT_USERNAME",
 )
 OPTIONAL = ("NGROK_AUTHTOKEN", "PLEX_CLAIM", "GRAFANA_DISCORD_WEBHOOK_URL")
 # Native Alerter URLs are interpolated directly, not written to a Stack .env.
