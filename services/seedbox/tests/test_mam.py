@@ -1,0 +1,279 @@
+"""Contract, persistence and uncertainty cases that complement the real tracker smoke."""
+
+from contextlib import nullcontext
+from copy import deepcopy
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mam"))
+from authorization import CHECK, MAX_AGE, REPAIRS, Verdict, verdict
+from daemon import NotSent
+from recovery import FAILED, ISSUED, NATIVE, PENDING, SUCCEEDED, RPC, Recovery, observe, tracker_policy
+
+
+KEY = "a" * 40
+IP = "192.0.2.1"
+HOST = "tracker.fixture.test"
+
+
+def contact(now=1000, status=200, success=True, msg="No change"):
+    return {"hasCookie": True, "lastMamContact": {
+        "at": datetime.fromtimestamp(now, timezone.utc).isoformat() + "[UTC]", "ip": IP, "reached": True,
+        "ipUpdate": {"httpStatus": status, "success": success, "msg": msg}}}
+
+
+class Authorization(unittest.TestCase):
+    def test_api_contract(self):
+        for msg in ("Completed", "No change"):
+            self.assertTrue(verdict(contact(msg=msg), 1000).accepted)
+        for msg, guidance in REPAIRS.items():
+            with self.subTest(msg=msg):
+                v = verdict(contact(status=403, success=False, msg=msg.title()), 1000)
+                self.assertEqual((v.title, v.action), ("Authorization rejected", guidance))
+        self.assertIn("hourly", verdict(contact(status=429, success=False, msg="Last change too recent"), 1000).action)
+        for status, success, msg in ((200, False, "Completed"), (429, True, "Completed"),
+                                     (200, 1, "Completed"), (200, True, "Invalid Session"),
+                                     (500, False, "passkey"), (200, True, {})):
+            v = verdict(contact(status=status, success=success, msg=msg), 1000)
+            self.assertEqual((v.title, v.action), ("Authorization unconfirmed", CHECK))
+            self.assertNotIn("passkey", repr(v))
+
+    def test_staleness_transport_and_malformed_input(self):
+        self.assertTrue(verdict(contact(), 1000 + MAX_AGE).accepted)
+        self.assertFalse(verdict(contact(), 1001 + MAX_AGE).accepted)
+        for field in ("at", "ip", "ipUpdate", "reached"):
+            v = contact()
+            v["lastMamContact"][field] = None
+            self.assertFalse(verdict(v, 1000).accepted)
+        for kind in ("timeout-error", "network-error", "json-parse-error"):
+            state = contact()
+            state["lastMamContact"].update(reached=False, error={"type": kind, "message": "secret-cookie"})
+            v = verdict(state, 1000)
+            self.assertFalse(v.accepted)
+            self.assertNotIn("secret-cookie", repr(v))
+        for state in (None, [], {}, {"lastMamContact": None}, contact(1001)):
+            self.assertFalse(verdict(state, 1000).accepted)
+
+
+def torrent():
+    tracker = {"announce": "https://" + HOST + "/private-fixture/announce", "tier": 0, "id": 1}
+    return {"status": 4, "hash_string": KEY, "metadata_percent_complete": 1, "trackers": [tracker],
+            "tracker_stats": [{**tracker, "has_announced": True, "is_backup": False,
+                               "last_announce_time": 990, "last_announce_result": "fixture result", "last_announce_succeeded": False,
+                               "last_announce_timed_out": True, "last_announce_start_time": 0,
+                               "next_announce_time": 1400, "announce_state": 1}]}
+
+
+class Daemon:
+    generation = "fixture-daemon"
+
+    def __init__(self):
+        self.rows = [torrent()]
+        self.calls = []
+        self.behavior = "sent"
+        self.hooks_disabled = True
+
+    def guarded(self):
+        return nullcontext()
+
+    def exclusive(self):
+        return self.hooks_disabled
+
+    def torrents(self, key=None):
+        return deepcopy([t for t in self.rows if key is None or t["hash_string"] == key])
+
+    def call(self, method, params):
+        if method != "torrent_reannounce" or params != {"ids": [KEY]}:
+            raise AssertionError((method, params))
+        self.calls.append(params)
+        if self.behavior == "unavailable":
+            raise NotSent
+        if self.behavior == "lost":
+            raise ConnectionError
+        if self.behavior == "sent":
+            self.rows[0]["tracker_stats"][0].update(announce_state=2, next_announce_time=0)
+        return {}
+
+
+class Reconciliation(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name)
+        self.policy = self.path / "policy"
+        self.policy.write_text(json.dumps({"tracker_hosts": [HOST], "exclusive_rpc": True}))
+        self.now, self.result = 1000, Verdict()
+        self.rpc = Daemon()
+        self.start()
+
+    def start(self):
+        self.worker = Recovery(self.path / "db", self.rpc, lambda: self.result, self.policy, lambda: self.now)
+        self.addCleanup(self.worker.db.close)
+
+    def accepted(self, ip=IP):
+        self.now += 1
+        self.result = Verdict("Authorization accepted", "Observe", self.now, ip)
+        return self.worker.poll()
+
+    @property
+    def stats(self):
+        return self.rpc.rows[0]["tracker_stats"][0]
+
+    def test_deferred_gate_restart_and_single_subsequent_success(self):
+        self.rpc.behavior = "deferred"
+        self.accepted()
+        self.assertEqual(self.worker.summary(), {PENDING: 1})
+        self.start()
+        self.worker.poll()  # No new accepted contact.
+        self.accepted()
+        self.assertEqual(len(self.rpc.calls), 1)
+        self.now += 30
+        self.rpc.behavior = "sent"
+        self.accepted()
+        self.assertEqual(self.worker.summary(), {ISSUED: 1})
+        self.stats.update(last_announce_time=self.now + 1, last_announce_start_time=self.now,
+                          last_announce_succeeded=True, last_announce_timed_out=False)
+        self.accepted()
+        self.assertEqual(self.worker.summary(), {SUCCEEDED: 1})
+        self.start()
+        self.accepted()
+        self.assertEqual(len(self.rpc.calls), 2)  # One proven native no-op, one issued.
+
+    def test_positive_non_delivery_keeps_bounded_pending_work(self):
+        self.rpc.behavior = "unavailable"
+        self.accepted()
+        self.assertEqual(self.worker.summary(), {PENDING: 1})
+        self.start()
+        self.accepted()
+        self.assertEqual(len(self.rpc.calls), 1)
+        self.now += 30
+        self.rpc.behavior = "sent"
+        self.accepted()
+        self.assertEqual(self.worker.summary(), {ISSUED: 1})
+
+    def test_lost_reply_is_not_replayed_and_a_new_failure_is_visible(self):
+        self.rpc.behavior = "lost"
+        with self.assertRaises(ConnectionError):
+            self.accepted()
+        self.start()
+        self.accepted()
+        self.accepted()
+        self.stats.update(last_announce_time=self.now + 1)
+        self.accepted()
+        self.assertEqual(self.worker.summary(), {FAILED: 1})
+        self.assertEqual(len(self.rpc.calls), 1)
+
+    def test_same_exit_gap_with_success_failure_and_unknown_ordering(self):
+        for result in ("same", "ok", "failure", "lost", "regressed", "daemon"):
+            with self.subTest(result=result), tempfile.TemporaryDirectory() as temp:
+                self.path = Path(temp)
+                self.rpc = Daemon()
+                self.stats.update(last_announce_succeeded=True, last_announce_timed_out=False)
+                self.start()
+                self.accepted()
+                self.start()
+                if result != "same":
+                    self.stats.update(last_announce_time=self.now + 1, last_announce_succeeded=result == "ok",
+                                      last_announce_timed_out=result != "ok")
+                if result == "lost":
+                    self.stats["has_announced"] = False
+                if result == "regressed":
+                    self.stats["last_announce_time"] = 600
+                if result == "daemon":
+                    self.rpc.generation = "restarted"
+                self.worker.poll()
+                self.assertEqual(self.rpc.calls, [])
+                self.accepted()
+                self.start()
+                self.accepted()
+                self.assertEqual(len(self.rpc.calls), int(result == "failure"))
+
+    def test_rejection_exit_changes_removal_and_ambiguous_delay(self):
+        self.stats.update(last_announce_timed_out=False, last_announce_result="Tracker did not respond")
+        self.accepted()
+        self.assertEqual(self.worker.summary(), {NATIVE: 1})
+        self.stats.update(last_announce_timed_out=True, last_announce_time=self.now)
+        self.result = Verdict(at=self.now)
+        self.worker.poll()
+        self.assertEqual(self.rpc.calls, [])
+        self.rpc.behavior = "deferred"
+        self.accepted("192.0.2.2")
+        self.assertEqual(self.worker.summary(), {PENDING: 1})
+        self.result = Verdict("Authorization stale", at=self.now)
+        self.worker.poll()
+        self.now += 40
+        self.worker.poll()
+        self.rpc.rows.clear()
+        self.accepted("192.0.2.3")
+        self.assertEqual(self.worker.summary(), {})
+        self.assertEqual(len(self.rpc.calls), 1)
+
+    def test_final_read_revalidates_eligibility_and_authorization(self):
+        for change in ("pause", "replace", "removed", "hooks", "contact"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as temp:
+                self.path = Path(temp)
+                self.rpc = Daemon()
+                self.start()
+                def change_after_selection():
+                    if change == "pause":
+                        self.rpc.rows[0]["status"] = 0
+                    elif change == "replace":
+                        self.rpc.rows[0]["trackers"][0]["announce"] = "https://other.test/announce"
+                    elif change == "removed":
+                        self.rpc.rows.clear()
+                    elif change == "contact":
+                        self.result = Verdict(at=self.now)
+                    return change != "hooks"
+                self.rpc.exclusive = change_after_selection
+                self.accepted()
+                self.assertEqual(self.rpc.calls, [])
+
+    def test_only_complete_matching_tracker_lists_and_running_torrents(self):
+        for status in range(7):
+            row = torrent()
+            row["status"] = status
+            self.assertEqual(bool(observe(row, {HOST})), status in (4, 6))
+        for url in ("http://unknown.test", f"http://{HOST}.extra.test/x", f"http://{HOST}@other.test",
+                    f"http://user@{HOST}/x", f"http://{HOST}:bad/x", f"file://{HOST}/x"):
+            row = torrent()
+            row["trackers"][0]["announce"] = row["tracker_stats"][0]["announce"] = url
+            self.assertIsNone(observe(row, {HOST}))
+        for field in ("trackers", "tracker_stats", "hash_string", "metadata_percent_complete"):
+            row = torrent()
+            row.pop(field)
+            self.assertIsNone(observe(row, {HOST}))
+        row = torrent()
+        backup = {"id": 2, "tier": 0, "announce": f"http://{HOST}/backup"}
+        row["trackers"].append(backup)
+        row["tracker_stats"].append({**backup, "is_backup": True})
+        self.assertIsNotNone(observe(row, {HOST}))
+        row["trackers"][1]["tier"] = row["tracker_stats"][1]["tier"] = 1
+        self.assertIsNone(observe(row, {HOST}))
+
+    def test_in_flight_start_does_not_verify_an_older_success(self):
+        self.stats.update(last_announce_succeeded=True, last_announce_timed_out=False,
+                          announce_state=3, last_announce_start_time=1001)
+        self.accepted()
+        self.assertEqual(self.worker.summary(), {NATIVE: 1})
+        self.assertIsNone(self.worker.latest_result())
+
+    def test_conflicting_results_in_the_same_second_stay_native(self):
+        self.stats.update(last_announce_timed_out=False)
+        self.accepted()
+        self.stats.update(last_announce_result="different failure", last_announce_timed_out=True)
+        self.accepted("192.0.2.2")
+        self.assertEqual(self.rpc.calls, [])
+        self.assertEqual(self.worker.summary(), {NATIVE: 1})
+
+    def test_policy_and_empty_selection_fail_closed(self):
+        for hosts in ([], ["*.fixture.test"], ["tracker.fixture.test/announce"], ["example..net"]):
+            self.policy.write_text(json.dumps({"tracker_hosts": hosts}))
+            with self.assertRaises(ValueError):
+                tracker_policy(self.policy)
+        for ids in ({}, {"ids": []}, {"ids": ["recently-active"]}):
+            with self.assertRaises(ValueError):
+                RPC("test").call("torrent_reannounce", ids)

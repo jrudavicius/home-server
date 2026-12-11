@@ -36,11 +36,29 @@ class SeedboxNetworking(unittest.TestCase):
 
     def test_no_vpn_container_or_shared_namespace(self):
         self.assertEqual(self.seedbox["name"], "seedbox")
-        self.assertEqual(set(self.seedbox["services"]), {"torrent-client"})
+        self.assertEqual(set(self.seedbox["services"]), {"torrent-client", "mousehole", "mam-recovery"})
         self.assertEqual(set(self.media["services"]), {"streaming-server"})
         self.assertNotIn("network_mode", self.client)
         self.assertFalse(self.client.get("depends_on"))
         self.assertNotIn("wireguard_config", self.seedbox.get("secrets", {}))
+
+    def test_mousehole_shares_protected_routes_and_only_the_worker_reads_state(self):
+        updater = self.seedbox["services"]["mousehole"]
+        worker = self.seedbox["services"]["mam-recovery"]
+        for key in ("networks", "dns", "sysctls"):
+            self.assertEqual(updater[key], self.client[key])
+        self.assertNotIn("network_mode", updater)
+        self.assertFalse(updater.get("ports"))
+        self.assertFalse(worker.get("ports"))
+        self.assertEqual(set(worker["networks"]), {"seedbox_ui"})
+        self.assertEqual(updater["environment"]["MOUSEHOLE_UPDATE_INTERVAL_SECONDS"], "300")
+        self.assertEqual(updater["environment"]["MOUSEHOLE_MAM_REQUEST_TIMEOUT_SECONDS"], "10")
+        self.assertEqual(updater["restart"], "unless-stopped")
+        self.assertEqual(worker["cap_drop"], ["ALL"])
+        self.assertEqual({s["source"] for s in worker["secrets"]}, {
+            "mousehole_token", "torrent_client_username", "torrent_client_user_password", "mam_tracker_policy"})
+        self.assertFalse(any("docker.sock" in v["target"] for v in worker["volumes"]))
+        self.assertEqual(updater["image"].split("@")[0], "tmmrtn/mousehole:0.6.0")
 
     def test_seedbox_has_its_own_deployment_after_entrypoint_and_media(self):
         procedures = tomllib.loads((ROOT / "komodo/procedures.toml").read_text())["procedure"]

@@ -1,0 +1,76 @@
+# Only synthetic sessions and exact local tracker aliases. No default DNS upstream.
+services:
+  torrent-client:
+    container_name: !reset null
+    dns: !override [127.0.0.1]
+    volumes:
+      - profile:/config
+      - downloads:/downloads
+      - watch:/watch
+      - ./tests/fixtures/mam-settings.json:/defaults/settings.json:ro
+    networks:
+      seedbox_ui:
+        aliases: [seedbox-torrent-client]
+  mousehole:
+    container_name: !reset null
+    dns: !override [127.0.0.1]
+    entrypoint: [sh, -ec, "umask 077; exec bun --preload /fixture.ts src/index.ts"]
+    environment:
+      MOUSEHOLE_UPDATE_INTERVAL_SECONDS: "2"
+    volumes:
+      - ./tests/fixtures/mam-fetch.ts:/fixture.ts:ro
+      - mousehole_state:/var/lib/mousehole
+    networks:
+      seedbox_ui:
+        aliases: [seedbox-mousehole]
+  mam-recovery:
+    container_name: !reset null
+    working_dir: /app
+    command: [python, -B, /fixtures/mam-worker.py]
+    networks:
+      seedbox_ui:
+        aliases: [seedbox-mam-recovery]
+    volumes:
+      - ./tests/fixtures:/fixtures:ro
+      - worker_state:/var/lib/mam-recovery
+      - ${MAM_SYNC_DIR:?}:/sync
+  reverse-proxy:
+    extends:
+      file: ../../stacks/entrypoint/docker-compose.yml
+      service: reverse-proxy
+    container_name: !reset null
+    ports: !override ["127.0.0.1::80"]
+  landing-page:
+    extends:
+      file: ../../stacks/entrypoint/docker-compose.yml
+      service: landing-page
+    container_name: !reset null
+    networks:
+      default:
+        aliases: [entrypoint-landing-page]
+  fixture:
+    image: python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+    command: [python, -B, /fixture.py]
+    volumes: [./tests/fixtures/mam-server.py:/fixture.py:ro]
+    ports: ["127.0.0.1::8081"]
+    networks:
+      seedbox_vpn:
+        aliases: [tracker.fixture.test, backup.fixture.test, unknown.fixture.test]
+      default: {}
+
+networks: !override
+  default: {}
+  seedbox_ui:
+    internal: true
+    enable_ipv6: false
+  seedbox_vpn:
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+
+volumes:
+  profile: {}
+  watch: {}
+  downloads: {}
+  mousehole_state: {}
+  worker_state: {}

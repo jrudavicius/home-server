@@ -142,6 +142,13 @@ config_files = [
   { path = "../../komodo/variables.toml", requires = "Redeploy" },
   { path = "../../komodo/repos.toml", requires = "Redeploy" },
   { path = "start.sh", services = ["torrent-client"], requires = "Restart" },
+  { path = "mam/serve-daemon", services = ["torrent-client"], requires = "Restart" },
+  { path = "mam/rpc-service/run", services = ["torrent-client"], requires = "Restart" },
+  { path = "mam/gateway.py", services = ["torrent-client"], requires = "Restart" },
+  { path = "mam/daemon.py", services = ["torrent-client", "mam-recovery"], requires = "Restart" },
+  { path = "mam/recovery.py", services = ["mam-recovery"], requires = "Restart" },
+  { path = "mam/authorization.py", services = ["mam-recovery"], requires = "Restart" },
+  { path = "mam/coordinator.py", services = ["mam-recovery"], requires = "Restart" },
 ]
 project_name = "seedbox"
 # Resource Sync applies partial updates; explicitly clear any stored hook.
