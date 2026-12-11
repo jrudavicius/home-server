@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 from dataclasses import replace
 import io
 from ipaddress import IPv4Address
+import re
 import struct
 import unittest
 from unittest.mock import patch
@@ -35,7 +36,7 @@ class ProtonPeer(unittest.TestCase):
 
     def test_acquire_resync_daemon_and_renew_using_shorter_grant(self):
         self.responses(reply(1), reply(2, seconds=40))
-        self.assertEqual(self.forwarder.lease, peer.Lease(45001, 130, 140))
+        self.assertEqual(self.forwarder.lease, peer.Lease(45001, 120, 140))
         self.assertEqual([c.args[0] for c in self.sock.send.call_args_list],
                          [struct.pack("!BBHHHI", 0, op, 0, 0, 1, 60) for op in (1, 2)])
         self.sock.bind.assert_called_once_with(("10.2.0.2", 0))
@@ -48,9 +49,36 @@ class ProtonPeer(unittest.TestCase):
         self.assertEqual(self.sock.send.call_count, 2)
         self.assertEqual(self.nft.call_count, 2)  # initial close and grant, no lease extension on poll
         self.assertIn("timeout 38000ms", self.nft.call_args.args[0])
-        self.clock.return_value = 130
+        self.clock.return_value = 120
         self.responses(reply(1), reply(2))
-        self.assertEqual(self.forwarder.lease, peer.Lease(45001, 175, 190))
+        self.assertEqual(self.forwarder.lease, peer.Lease(45001, 150, 180))
+
+    def test_slow_successful_renewal_keeps_kernel_timeouts_overlapping(self):
+        self.responses(reply(1), reply(2))
+
+        def slow_check(*args):
+            self.clock.return_value += 15
+
+        def kernel_expiry():
+            timeout = re.search(r"timeout (\d+)ms", self.nft.call_args.args[0])
+            return self.clock.return_value + int(timeout.group(1)) / 1000
+
+        self.sync.side_effect = slow_check
+        # Also start a routine poll just before renewal becomes due.
+        for offset in (0, -1):
+            with self.subTest(offset=offset):
+                old_deadline = kernel_expiry()
+                self.clock.return_value = self.forwarder.lease.renew_at + offset
+                self.nft.reset_mock()
+                self.sync.reset_mock()
+                self.responses(reply(1), reply(2))
+                self.sync.assert_called_once_with(self.target, 45001)
+                self.nft.assert_called_once()
+                latest_commit = self.clock.return_value + self.nft.call_args.kwargs["timeout"]
+                self.assertLess(latest_commit, old_deadline)
+                self.assertGreater(kernel_expiry(), old_deadline)
+                self.assertLessEqual(kernel_expiry() + self.nft.call_args.kwargs["timeout"],
+                                     self.forwarder.lease.expires)
 
     def test_guard_refresh_on_same_address_requires_fresh_allocation(self):
         self.responses(reply(1), reply(2))

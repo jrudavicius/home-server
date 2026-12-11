@@ -88,7 +88,7 @@ def allocation(target):
     if port != tcp_port or tcp_epoch < udp_epoch:
         raise ValueError("inconsistent TCP/UDP allocation")
     lifetime = min(LIFETIME, udp_seconds, tcp_seconds)
-    return Lease(port, started + lifetime * 0.75, started + lifetime)
+    return Lease(port, started + lifetime / 2, started + lifetime)
 
 
 def nft(script, timeout=NFT_TIMEOUT):
@@ -169,18 +169,26 @@ class Forwarder:
             if target != self.target:
                 self.close()
                 self.target = target
+            stage = "host forwarding unavailable"
+            docker_filter(True)
             lease = self.lease
-            renew = lease is None or time.monotonic() >= lease.renew_at or not lease_installed(lease.port)
+            checked_port = None
+            if lease and time.monotonic() < lease.renew_at and lease_installed(lease.port):
+                stage = "torrent client synchronization failed"
+                sync_client(target, lease.port)
+                checked_port = lease.port
+            # A routine client check can cross the renewal deadline. Renew now
+            # and reuse that check if the provider returns the same port.
+            renew = checked_port is None or time.monotonic() >= lease.renew_at
             if renew:
                 stage = "allocation failed" if lease is None else "renewal failed"
                 new = allocation(target)
                 if lease and (lease.port != new.port or time.monotonic() >= lease.expires):
                     self.close()
                 lease = new
-            stage = "host forwarding unavailable"
-            docker_filter(True)
-            stage = "torrent client synchronization failed"
-            sync_client(target, lease.port)
+            if checked_port != lease.port:
+                stage = "torrent client synchronization failed"
+                sync_client(target, lease.port)
             # Docker exec was addressed to the immutable ID. Check both endpoints
             # again before authorizing delivery to the IP read before the RPC.
             stage = "endpoint changed during synchronization"
