@@ -5,11 +5,19 @@ This glossary defines the Home Server and the capabilities discussed during prod
 ## Language
 
 **Home Server**:
-The shared host for personal services.
+The shared host for **personal services** and **platform services**.
 _Avoid_: Seedbox, when referring to the entire device.
 
+**Personal service**:
+A **Home Server** capability that someone uses for a personal activity, such as storing files or seeding torrents.
+_Avoid_: Consumer service, day-to-day service.
+
+**Platform service**:
+A capability that an operator or another service relies on to run, connect, protect, or recover the **Home Server** and its services.
+_Avoid_: Infrastructure service, when naming this category.
+
 **Seedbox**:
-The Home Server capability for downloading and seeding files using the BitTorrent peer-to-peer protocol.
+The **personal service** for downloading and seeding files using the BitTorrent peer-to-peer protocol.
 _Avoid_: Home Server, when referring only to this capability.
 
 **Torrent client**:
@@ -17,7 +25,7 @@ The application within the **Seedbox** that manages torrent transfers and seedin
 _Avoid_: A product name when referring to this role generally.
 
 **Personal Drive**:
-The **Home Server** capability for storing and accessing personal documents and arbitrary files across the user's devices.
+The **personal service** for storing and accessing personal documents and arbitrary files across the user's devices.
 _Avoid_: Home Server, when referring only to this capability; specialized photo, audiobook, or streaming services.
 
 **Active files**:
