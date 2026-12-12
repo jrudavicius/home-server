@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mam"))
 from authorization import CHECK, MAX_AGE, REPAIRS, Verdict, verdict
 from daemon import NotSent
-from recovery import FAILED, ISSUED, NATIVE, PENDING, SUCCEEDED, RPC, Recovery, observe, tracker_policy
+from recovery import AMBIGUOUS, FAILED, ISSUED, NATIVE, PENDING, SUCCEEDED, RPC, Recovery, observe, tracker_policy
 
 
 KEY = "a" * 40
@@ -265,10 +265,28 @@ class Reconciliation(unittest.TestCase):
     def test_conflicting_results_in_the_same_second_stay_native(self):
         self.stats.update(last_announce_timed_out=False)
         self.accepted()
+        original = self.worker.db.execute("SELECT result FROM torrent").fetchone()[0]
         self.stats.update(last_announce_result="different failure", last_announce_timed_out=True)
         self.accepted("192.0.2.2")
+        self.start()
+        self.accepted("192.0.2.3")
         self.assertEqual(self.rpc.calls, [])
-        self.assertEqual(self.worker.summary(), {NATIVE: 1})
+        self.assertEqual(self.worker.summary(), {AMBIGUOUS: 1})
+        self.assertEqual(self.worker.db.execute("SELECT result FROM torrent").fetchone()[0], original)
+        self.stats.update(last_announce_time=1003)
+        self.accepted("192.0.2.4")
+        self.assertEqual(len(self.rpc.calls), 1)
+
+    def test_return_to_original_result_cannot_clear_a_conflict(self):
+        self.rpc.hooks_disabled = False
+        self.accepted()
+        self.stats["last_announce_result"] = "contradiction"
+        self.accepted()
+        self.stats["last_announce_result"] = "fixture result"
+        self.rpc.hooks_disabled = True
+        self.accepted("192.0.2.2")
+        self.assertEqual(self.worker.summary(), {AMBIGUOUS: 1})
+        self.assertEqual(self.rpc.calls, [])
 
     def test_tracker_retry_during_final_authorization_read_stays_native(self):
         self.stats["next_announce_time"] = 1002

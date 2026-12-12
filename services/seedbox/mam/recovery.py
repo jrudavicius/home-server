@@ -18,6 +18,7 @@ HASH = re.compile(r"[0-9a-f]{40}")
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 HOOKS = ["script_torrent_added_enabled", "script_torrent_done_enabled", "script_torrent_done_seeding_enabled"]
 NATIVE = "Waiting for Transmission"
+AMBIGUOUS = "Waiting for a newer tracker result"
 PENDING = "Waiting for permitted reannounce"
 ISSUED = "Awaiting tracker result"
 SUCCEEDED = "Subsequent tracker announce succeeded"
@@ -227,10 +228,22 @@ class Recovery:
             self.dispatch(key, v, event["event"])
         return "Monitoring the subsequent tracker result."
 
+    def unordered(self, prior, obs):
+        # Keep the last ordered result intact. Even a return to the original
+        # value in this second cannot settle contradictory observations.
+        if obs.at > prior["at"] or (obs.at == prior["at"] and obs.result == prior["result"]
+                                     and prior["phase"] != AMBIGUOUS):
+            return False
+        if prior["phase"] != AMBIGUOUS:
+            self.db.execute("UPDATE torrent SET phase=? WHERE hash=?", (AMBIGUOUS, obs.key))
+        return True
+
     def record(self, obs, event, new_daemon):
         prior = self.db.execute("SELECT * FROM torrent WHERE hash=?", (obs.key,)).fetchone()
-        same = prior and prior["layout"] == obs.layout and not new_daemon
-        ordered = same and (obs.at > prior["at"] or (obs.at == prior["at"] and obs.result == prior["result"]))
+        same = prior and prior["layout"] == obs.layout
+        if same and self.unordered(prior, obs):
+            return
+        ordered = same and not new_daemon
         newer = ordered and obs.at > prior["at"]
         attempted = prior["attempted"] if prior and prior["layout"] == obs.layout else 0
         phase = prior["phase"] if ordered else NATIVE
@@ -276,6 +289,10 @@ class Recovery:
             rows = self.rpc.torrents(key)
             obs = observe(rows[0], hosts) if len(rows) == 1 else None
             prior = self.db.execute("SELECT * FROM torrent WHERE hash=?", (key,)).fetchone()
+            if obs and obs.key == key and obs.layout == prior["layout"]:
+                with self.db:
+                    if self.unordered(prior, obs):
+                        return
             now = self.clock()
             if (not obs or obs.key != key or obs.layout != prior["layout"] or obs.at != prior["at"]
                     or obs.result != prior["result"] or not obs.can_advance(now) or self.rpc.generation != self.auth()["daemon"]
