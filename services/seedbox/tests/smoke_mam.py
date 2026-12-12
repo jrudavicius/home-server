@@ -232,6 +232,7 @@ def reject_pending(s, page, keys):
     assert "Waiting for permitted reannounce" not in s.status()
     assert s.requests() == before
     arrived.unlink()
+    print("HTTP 200 rejection withheld pending work with an open native gate.", flush=True)
     # Re-arm the same eligible requests for the positive control and edit races.
     s.configure(False)
     s.control(false200=False)
@@ -333,7 +334,10 @@ def recovery_checks(s, page):
     assert len(s.events("ui-added")) == added_before
     assert len(s.events("delay")) == delay_count and s.events("delay")[-1]["mode"] == "failure"
     assert s.torrent(keys["paused"])["status"] == 0 and s.torrent(keys["queued"])["status"] == 3
-    assert "Subsequent tracker announce succeeded" in s.status()
+    # The tracker completes independently of the worker's next inventory.
+    # Require the owner view to confirm this torrent before restarting it.
+    expected = f"Subsequent tracker announce succeeded for <code>{keys['gap'][:12]}</code>"
+    until(lambda: expected in s.status(), "the recovered torrent on the owner status page", 15)
     issued = s.requests()
     s.compose("restart", "mam-recovery")
     until(lambda: "Authorization accepted" in s.status() and "Monitoring" in s.status(), "second startup reconciliation")
@@ -362,7 +366,7 @@ def recovery_checks(s, page):
     assert "add its ASN" in logs and "revoked dedicated API session cookie" in logs
     for secret in (USER, rotated, "fixture-seed", "fixture-rotated", PASSWORD, "fixture-token", "/announce"):
         assert secret not in logs
-    print("Verified same-address gap recovery, two restart controls, tracker-requested wait, native gate, stock UI edit ordering and explicit hashes.", flush=True)
+    print("Verified same-address gap recovery, restarts, login rotation, tracker wait, native gate, stock UI edit ordering and explicit hashes.", flush=True)
 
 
 def main():
