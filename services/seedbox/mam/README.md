@@ -20,7 +20,7 @@ On the private Home Server landing page, open **MaM authorization** and sign in 
 | `/srv/server/config/mam/mousehole` | Directory owned by `1000:1000`, mode `0700`. Contains the active plaintext cookie and contact history |
 | `/srv/server/config/mam/recovery` | Separate directory owned by `1000:1000`, mode `0700`. Contains the worker's durable SQLite state |
 
-The Compose settings `MAM_SECRET_PATH` and `MAM_STATE_PATH` select alternative parent directories. The existing `TORRENT_CLIENT_USER_PASSWORD_FILE` supplies the RPC password. Protect backups of both state directories and secret files. Stop the corresponding service for a consistent cold backup. Restoring an old Mousehole backup can restore an obsolete cookie.
+The Compose settings `MAM_SECRET_PATH` and `MAM_STATE_PATH` select alternative parent directories. For managed deployments set both non-secret paths in [Komodo variables](../../../komodo/variables.toml) and sync the Seedbox stack. For manual Compose deployments use the private .env file. The existing `TORRENT_CLIENT_USER_PASSWORD_FILE` supplies the RPC password. Protect backups of both state directories and secret files. Stop the corresponding service for a consistent cold backup. Restoring an old Mousehole backup can restore an obsolete cookie.
 
 Populate the policy from the complete tracker lists of the owner's MaM torrent metadata. Enter lower-case DNS names only. This example uses a reserved fixture domain.
 
