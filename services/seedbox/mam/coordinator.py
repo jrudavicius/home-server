@@ -14,7 +14,21 @@ import time
 
 from authorization import Verdict, timestamp, verdict
 from daemon import RPC_DIR
-from recovery import RPC, Recovery
+from recovery import AMBIGUOUS, FAILED, ISSUED, NATIVE, PENDING, SUCCEEDED, RPC, Recovery
+
+
+PHASE_LABELS = {
+    NATIVE: "Waiting for Transmission",
+    AMBIGUOUS: "Waiting for a newer tracker result",
+    PENDING: "Waiting for permitted reannounce",
+    ISSUED: "Awaiting tracker result",
+    SUCCEEDED: "Subsequent tracker announce succeeded",
+    FAILED: "Subsequent tracker announce failed",
+}
+
+
+def phase_label(phase):
+    return PHASE_LABELS.get(phase, "Unknown recovery phase")
 
 
 def secret(name):
@@ -68,12 +82,13 @@ class Monitor:
         age = f"{max(0, int(time.time() - v.at))} seconds ago" if v.at else "Unknown"
         next_at = timestamp(self.state.get("nextContactAt"))
         scheduled = datetime.fromtimestamp(next_at, timezone.utc).strftime("%H:%M:%S UTC") if next_at else "Awaiting schedule"
-        counts = "".join(f"<li>{escape(label)} ({count})</li>" for label, count in sorted(self.counts.items()))
+        counts = "".join(f"<li>{escape(phase_label(phase))} ({count})</li>"
+                         for phase, count in sorted(self.counts.items()))
         latest = ""
         if self.latest:
             key, when, phase = self.latest
             when = datetime.fromtimestamp(when, timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-            latest = f"<p>{escape(phase)} for <code>{escape(key[:12])}</code> at {when}.</p>"
+            latest = f"<p>{escape(phase_label(phase))} for <code>{escape(key[:12])}</code> at {when}.</p>"
         return f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>MaM authorization</title>
 <main><a href="/">Home Server</a><h1>MaM authorization</h1><h2>{escape(v.title)}</h2>
@@ -127,7 +142,8 @@ def serve(monitor):
 def log_status(monitor):
     # Only the locally defined verdict and repair guidance go into logs.
     current = monitor.current()
-    return current.title, current.action, monitor.progress, sorted(monitor.counts.items())
+    counts = sorted((phase_label(phase), count) for phase, count in monitor.counts.items())
+    return current.title, current.action, monitor.progress, counts
 
 
 def main(interval=30):

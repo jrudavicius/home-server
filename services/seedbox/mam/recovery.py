@@ -17,12 +17,22 @@ FIELDS = ["hash_string", "status", "metadata_percent_complete", "trackers", "tra
 HASH = re.compile(r"[0-9a-f]{40}")
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 HOOKS = ["script_torrent_added_enabled", "script_torrent_done_enabled", "script_torrent_done_seeding_enabled"]
-NATIVE = "Waiting for Transmission"
-AMBIGUOUS = "Waiting for a newer tracker result"
-PENDING = "Waiting for permitted reannounce"
-ISSUED = "Awaiting tracker result"
-SUCCEEDED = "Subsequent tracker announce succeeded"
-FAILED = "Subsequent tracker announce failed"
+NATIVE = "native"
+AMBIGUOUS = "ambiguous"
+PENDING = "pending"
+ISSUED = "issued"
+SUCCEEDED = "succeeded"
+FAILED = "failed"
+
+# Frozen pre-migration SQLite values. Keep these independent of display copy.
+LEGACY_PHASES = (
+    (NATIVE, "Waiting for Transmission"),
+    (AMBIGUOUS, "Waiting for a newer tracker result"),
+    (PENDING, "Waiting for permitted reannounce"),
+    (ISSUED, "Awaiting tracker result"),
+    (SUCCEEDED, "Subsequent tracker announce succeeded"),
+    (FAILED, "Subsequent tracker announce failed"),
+)
 # Native failure backoff tops out around two hours. Bound the life of each item.
 WORK_LIFETIME = 2 * 3600
 
@@ -180,6 +190,10 @@ class Recovery:
                 hash TEXT PRIMARY KEY, layout TEXT, at INTEGER, result TEXT,
                 phase TEXT, attempted INTEGER, retry REAL, tries INTEGER);
         """)
+        if self.db.execute("PRAGMA user_version").fetchone()[0] == 0:
+            with self.db:
+                self.db.executemany("UPDATE torrent SET phase=? WHERE phase=?", LEGACY_PHASES)
+                self.db.execute("PRAGMA user_version=1")
         self.rpc, self.read_contact, self.policy, self.clock = rpc, read_contact, policy, clock
         self.started = clock()
         self.reconcile_gap = True

@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mam"))
 from authorization import CHECK, MAX_AGE, REPAIRS, Verdict, verdict
-from coordinator import log_status, owner_authorization
+from coordinator import Monitor, PHASE_LABELS, log_status, owner_authorization
 from daemon import NotSent
 from recovery import AMBIGUOUS, FAILED, ISSUED, NATIVE, PENDING, SUCCEEDED, RPC, Recovery, observe, tracker_policy
 
@@ -149,6 +149,28 @@ class Reconciliation(unittest.TestCase):
     @property
     def stats(self):
         return self.rpc.rows[0]["tracker_stats"][0]
+
+    def test_legacy_pending_row_survives_migration_and_display_copy_changes(self):
+        self.rpc.behavior = "deferred"
+        self.accepted()
+        with self.worker.db:
+            self.worker.db.execute("UPDATE torrent SET phase='Waiting for permitted reannounce'")
+            self.worker.db.execute("PRAGMA user_version=0")
+        with patch.dict(PHASE_LABELS, {PENDING: "Retry scheduled"}):
+            self.start()
+            self.assertEqual(self.worker.summary(), {"pending": 1})
+            monitor = Monitor("fixture")
+            monitor.counts = self.worker.summary()
+            self.assertIn(b"Retry scheduled (1)", monitor.page())
+            self.accepted()
+            self.assertEqual(len(self.rpc.calls), 1)
+            self.now += 30
+            self.rpc.behavior = "sent"
+            self.accepted()
+            self.assertEqual(len(self.rpc.calls), 2)
+        self.start()
+        self.assertEqual(self.worker.summary(), {"issued": 1})
+        self.assertEqual(self.worker.db.execute("PRAGMA user_version").fetchone()[0], 1)
 
     def test_deferred_gate_restart_and_single_subsequent_success(self):
         self.rpc.behavior = "deferred"
