@@ -110,6 +110,12 @@ def serve(monitor, authorization):
     return ThreadingHTTPServer(("0.0.0.0", 8080), Status)
 
 
+def log_status(monitor):
+    # Only the locally defined verdict and repair guidance go into logs.
+    current = monitor.current()
+    return current.title, current.action, monitor.progress, sorted(monitor.counts.items())
+
+
 def main(interval=30):
     os.umask(0o077)
     user = secret("torrent_client_username")
@@ -130,7 +136,7 @@ def main(interval=30):
             monitor.latest = recovery.latest_result()
         except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
             monitor.progress = "Check the tracker policy, private RPC access and coordinator state. Transmission keeps its schedule."
-        status = (monitor.current().title, monitor.progress, sorted(monitor.counts.items()))
+        status = log_status(monitor)
         if status != last:
             print(*status, flush=True)
             last = status

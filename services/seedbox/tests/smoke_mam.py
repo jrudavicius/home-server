@@ -307,6 +307,7 @@ def recovery_checks(s, page):
     time.sleep(3)
     assert s.requests() == issued
     logs = s.compose("logs", "mam-recovery")
+    assert "add its ASN" in logs and "revoked dedicated API session cookie" in logs
     for secret in ("fixture-seed", "fixture-rotated", PASSWORD, "fixture-token", "/announce"):
         assert secret not in logs
     print("Verified same-address gap recovery, two restart controls, tracker-requested wait, native gate, stock UI edit ordering and explicit hashes.", flush=True)

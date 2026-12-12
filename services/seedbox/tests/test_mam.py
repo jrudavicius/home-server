@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mam"))
 from authorization import CHECK, MAX_AGE, REPAIRS, Verdict, verdict
+from coordinator import log_status
 from daemon import NotSent
 from recovery import AMBIGUOUS, FAILED, ISSUED, NATIVE, PENDING, SUCCEEDED, RPC, Recovery, observe, tracker_policy
 
@@ -42,6 +43,19 @@ class Authorization(unittest.TestCase):
             v = verdict(contact(status=status, success=success, msg=msg), 1000)
             self.assertEqual((v.title, v.action), ("Authorization unconfirmed", CHECK))
             self.assertNotIn("passkey", repr(v))
+
+    def test_redacted_repair_action_triggers_log_change(self):
+        monitor = Mock(progress="waiting", counts={})
+        statuses = []
+        for message in ("Invalid Session - ASN Mismatch", "Invalid Session", "private-raw-response"):
+            monitor.current.return_value = verdict(contact(status=403, success=False, msg=message), 1000)
+            statuses.append(log_status(monitor))
+        self.assertIn(REPAIRS["invalid session - asn mismatch"], statuses[0])
+        self.assertIn(REPAIRS["invalid session"], statuses[1])
+        self.assertNotEqual(statuses[0], statuses[1])
+        self.assertNotIn("private-raw-response", str(statuses))
+        self.assertNotIn(IP, str(statuses))
+        self.assertEqual(log_status(monitor), statuses[2])
 
     def test_staleness_transport_and_malformed_input(self):
         self.assertTrue(verdict(contact(), 1000 + MAX_AGE).accepted)
