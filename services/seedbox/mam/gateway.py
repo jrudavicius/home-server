@@ -5,6 +5,7 @@ import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import socket
 from socketserver import ThreadingUnixStreamServer
 import threading
 from urllib.parse import urlsplit
@@ -13,6 +14,23 @@ from daemon import RPC_DIR, UNCERTAIN_WRITER
 
 
 ORDER = threading.Lock()
+UPSTREAM_TIMEOUT = 30  # Includes Transmission's 20-second port test.
+
+
+def expire(sock):
+    # A per-read socket timeout alone allows a trickle of bytes indefinitely.
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass  # The response may already have closed this connection.
+
+
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Ambiguous RPC")
+    return fields
+
 # Headers emitted by Transmission 4.1.4, including RPC version negotiation for the CLI.
 RESPONSE_HEADERS = ("Allow", "Cache-Control", "Content-Encoding", "Content-Security-Policy",
                     "Content-Type", "Expires", "Last-Modified", "Location", "WWW-Authenticate",
@@ -62,9 +80,11 @@ class Gateway(BaseHTTPRequestHandler):
         # Serialize complete RPC requests, including batches, legacy RPC and
         # remove/re-add of the same hash. A client disconnect cannot cut the lock short.
         worker = isinstance(self.server, ThreadingUnixStreamServer)
-        conn = http.client.HTTPConnection("127.0.0.1", 9092, timeout=120)
+        asset = path.startswith("/transmission/web") and self.command in ("GET", "HEAD")
+        read = asset or (path == "/transmission/rpc" and self.read_only_rpc(body))
+        conn = http.client.HTTPConnection("127.0.0.1", 9092, timeout=UPSTREAM_TIMEOUT)
         try:
-            with nullcontext() if worker else ORDER:
+            with nullcontext() if worker or read else ORDER:
                 try:
                     conn.connect()
                 except OSError:
@@ -73,15 +93,20 @@ class Gateway(BaseHTTPRequestHandler):
                     self.send_header("X-Seedbox-Dispatch", "not-sent")
                     self.end_headers()
                     return
-                mark = (not worker and path == "/transmission/rpc" and not self.read_only_rpc(body)
-                        and not UNCERTAIN_WRITER.exists())
+                # Leave the marker in place after any uncertain write, including
+                # a worker dispatch. Later requests must never clear an old marker.
+                mark = not read and not UNCERTAIN_WRITER.exists()
                 if mark:
                     UNCERTAIN_WRITER.touch()
                 # Finish the daemon call even if the downstream client goes away.
-                conn.sock.settimeout(None)
-                conn.request(self.command, self.path, body, headers)
-                reply = conn.getresponse()
-                result = reply.read()
+                deadline = threading.Timer(UPSTREAM_TIMEOUT, expire, args=(conn.sock,))
+                deadline.start()
+                try:
+                    conn.request(self.command, self.path, body, headers)
+                    reply = conn.getresponse()
+                    result = reply.read()
+                finally:
+                    deadline.cancel()
                 if mark:
                     UNCERTAIN_WRITER.unlink()
             length = int(reply.getheader("Content-Length", "0")) if self.command == "HEAD" else len(result)
@@ -99,13 +124,14 @@ class Gateway(BaseHTTPRequestHandler):
             conn.close()
 
     def read_only_rpc(self, body):
-        if self.command != "POST" or "?" in self.path:
+        if (self.command != "POST" or self.path != "/transmission/rpc"
+                or self.headers.get("Content-Encoding")):
             return False
         try:
-            msg = json.loads(body)
+            msg = json.loads(body, object_pairs_hook=unique_fields)
         except (ValueError, UnicodeError):
             return False
-        return isinstance(msg, dict) and msg.get("method") in (
+        return isinstance(msg, dict) and msg.get("jsonrpc") == "2.0" and msg.get("method") in (
             "torrent_get", "session_get", "session_stats", "group_get", "free_space", "port_test",
         )
 
