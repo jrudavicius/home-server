@@ -41,7 +41,8 @@ def tracker_policy(path):
 
 class RPC:
     def __init__(self, authorization):
-        self.headers = {"Content-Type": "application/json", "Authorization": authorization}
+        self.authorization = authorization
+        self.headers = {"Content-Type": "application/json"}
         self.connection = None
 
     @property
@@ -70,7 +71,8 @@ class RPC:
         message = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
         for attempt in range(2):
             with nullcontext(self.connection) if self.connection else closing(DaemonConnection()) as conn:
-                conn.request("POST", "/transmission/rpc", message, self.headers)
+                headers = {**self.headers, "Authorization": self.authorization()}
+                conn.request("POST", "/transmission/rpc", message, headers)
                 response = conn.getresponse()
                 body = response.read()
                 if response.status == 409 and attempt == 0 and method != "torrent_reannounce":

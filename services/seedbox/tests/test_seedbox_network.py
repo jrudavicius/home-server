@@ -57,7 +57,12 @@ class SeedboxNetworking(unittest.TestCase):
         self.assertEqual(updater["restart"], "unless-stopped")
         self.assertEqual(worker["cap_drop"], ["ALL"])
         self.assertEqual({s["source"] for s in worker["secrets"]}, {
-            "mousehole_token", "torrent_client_username", "torrent_client_user_password", "mam_tracker_policy"})
+            "mousehole_token", "torrent_client_user_password", "mam_tracker_policy"})
+        self.assertNotIn("torrent_client_username", self.seedbox["secrets"])
+        self.assertEqual(self.client["environment"]["USER"], "test-only-user")
+        rpc = next(v for v in worker["volumes"] if v["target"] == "/run/seedbox-rpc")
+        self.assertTrue(rpc["read_only"])
+        self.assertEqual(rpc["source"], "seedbox_rpc")
         self.assertFalse(any("docker.sock" in v["target"] for v in worker["volumes"]))
         self.assertEqual(updater["image"].split("@")[0], "tmmrtn/mousehole:0.6.0")
 

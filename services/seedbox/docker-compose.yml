@@ -93,7 +93,7 @@ services:
     read_only: true
     command: ["python", "-B", "/app/coordinator.py"]
     networks: [seedbox_ui]
-    secrets: [mousehole_token, torrent_client_username, torrent_client_user_password, mam_tracker_policy]
+    secrets: [mousehole_token, torrent_client_user_password, mam_tracker_policy]
     volumes:
       - ./mam:/app:ro
       - seedbox_rpc:/run/seedbox-rpc:ro
@@ -107,8 +107,6 @@ volumes:
   seedbox_rpc: {}
 
 secrets:
-  torrent_client_username:
-    file: ${MAM_SECRET_PATH:-/srv/server/secrets/mam}/torrent-client-username
   mousehole_seed:
     file: ${MAM_SECRET_PATH:-/srv/server/secrets/mam}/seed
   mousehole_token:

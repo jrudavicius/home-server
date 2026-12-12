@@ -58,7 +58,7 @@ class Stack:
         self.sync.chmod(0o777)  # UID 1000 in the worker creates disposable barriers here.
         self.policy = directory / "tracker-policy.json"
         self.configure(True)
-        for name, value in (("torrent-client-username", USER), ("seed", "fixture-seed"), ("token", "fixture-token")):
+        for name, value in (("seed", "fixture-seed"), ("token", "fixture-token")):
             (directory / name).write_text(value)
         self.env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT") if k in os.environ}
         self.env.update(MAM_SECRET_PATH=str(directory), MAM_SYNC_DIR=str(self.sync),
@@ -306,9 +306,23 @@ def recovery_checks(s, page):
     assert s.compose("exec", "-T", "mam-recovery", "cat", "/run/seedbox-rpc/daemon-id") != daemon_id
     time.sleep(3)
     assert s.requests() == issued
+    # Rotate only the existing client username. The running worker must pick
+    # it up for both status authentication and subsequent RPC requests.
+    old_headers = s.headers
+    rotated = "rotated-owner-fixture"
+    s.env["TORRENT_CLIENT_USERNAME"] = rotated
+    s.compose("up", "-d", "--force-recreate", "torrent-client")
+    s.headers = {"Authorization": "Basic " + base64.b64encode(f"{rotated}:{PASSWORD}".encode()).decode()}
+    until(lambda: s.torrent(keys["paused"]).get("status") == 0, "rotated daemon login")
+    until(lambda: "Authorization accepted" in s.status(), "rotated status login")
+    assert request(s.address, "GET", "/seedbox/mam/", headers=old_headers)[0] == 401
+    assert s.compose("exec", "-T", "mam-recovery", "stat", "-c", "%a", "/run/seedbox-rpc/owner-username") == "400"
+    s.compose("restart", "mam-recovery")
+    until(lambda: "Monitoring" in s.status(), "worker RPC after owner rotation")
+    assert s.requests() == issued
     logs = s.compose("logs", "mam-recovery")
     assert "add its ASN" in logs and "revoked dedicated API session cookie" in logs
-    for secret in ("fixture-seed", "fixture-rotated", PASSWORD, "fixture-token", "/announce"):
+    for secret in (USER, rotated, "fixture-seed", "fixture-rotated", PASSWORD, "fixture-token", "/announce"):
         assert secret not in logs
     print("Verified same-address gap recovery, two restart controls, tracker-requested wait, native gate, stock UI edit ordering and explicit hashes.", flush=True)
 

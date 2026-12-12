@@ -15,10 +15,11 @@ On the private Home Server landing page, open **MaM authorization** and sign in 
 | `/srv/server/secrets/mam/seed` | Initial dedicated `mam_id` value only |
 | `/srv/server/secrets/mam/password` | Strong, unique Mousehole browser password |
 | `/srv/server/secrets/mam/token` | Independent, high-entropy Mousehole API token for the worker |
-| `/srv/server/secrets/mam/torrent-client-username` | Same username as the private `TORRENT_CLIENT_USERNAME` bootstrap setting |
 | `/srv/server/secrets/mam/tracker-policy.json` | Exact tracker hosts and the owner's confirmation of coordinated writers |
 | `/srv/server/config/mam/mousehole` | Directory owned by `1000:1000`, mode `0700`. Contains the active plaintext cookie and contact history |
 | `/srv/server/config/mam/recovery` | Separate directory owned by `1000:1000`, mode `0700`. Contains the worker's durable SQLite state |
+
+Keep the owner username in `TORRENT_CLIENT_USERNAME` only. After rotating it, refresh the bootstrap configuration and recreate the torrent client. Its startup script atomically writes the username with mode `0400` on the private RPC volume. The worker reads it for each status and RPC request. Verify the previous login is rejected and the new login works on both private pages.
 
 The Compose settings `MAM_SECRET_PATH` and `MAM_STATE_PATH` select alternative parent directories. For managed deployments set both non-secret paths in [Komodo variables](../../../komodo/variables.toml) and sync the Seedbox stack. For manual Compose deployments use the private .env file. The existing `TORRENT_CLIENT_USER_PASSWORD_FILE` supplies the RPC password. Protect backups of both state directories and secret files. Stop the corresponding service for a consistent cold backup. Restoring an old Mousehole backup can restore an obsolete cookie.
 

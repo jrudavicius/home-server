@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mam"))
 from authorization import CHECK, MAX_AGE, REPAIRS, Verdict, verdict
-from coordinator import log_status
+from coordinator import log_status, owner_authorization
 from daemon import NotSent
 from recovery import AMBIGUOUS, FAILED, ISSUED, NATIVE, PENDING, SUCCEEDED, RPC, Recovery, observe, tracker_policy
 
@@ -29,6 +29,18 @@ def contact(now=1000, status=200, success=True, msg="No change"):
 
 
 class Authorization(unittest.TestCase):
+    def test_rotated_owner_username_is_read_for_each_call(self):
+        with tempfile.TemporaryDirectory() as temp, patch("coordinator.RPC_DIR", Path(temp)), \
+                patch("coordinator.secret", return_value="fixture"):
+            username = Path(temp) / "owner-username"
+            username.write_text("owner-one")
+            original = owner_authorization()
+            username.write_text("owner-two")
+            self.assertNotEqual(owner_authorization(), original)
+            username.unlink()
+            with self.assertRaises(FileNotFoundError):
+                owner_authorization()
+
     def test_api_contract(self):
         for msg in ("Completed", "No change"):
             self.assertTrue(verdict(contact(msg=msg), 1000).accepted)
@@ -326,7 +338,7 @@ class Reconciliation(unittest.TestCase):
 
     def rotate_token(self):
         # Exercise the real 409 handshake while a single daemon stays alive.
-        rpc = RPC("fixture")
+        rpc = RPC(lambda: "fixture")
         rpc.headers["X-Transmission-Session-Id"] = "previous"
         challenge, success = Mock(status=409), Mock(status=200)
         challenge.getheader.return_value = "rotated"
@@ -478,4 +490,4 @@ class Reconciliation(unittest.TestCase):
                 tracker_policy(self.policy)
         for ids in ({}, {"ids": []}, {"ids": ["recently-active"]}):
             with self.assertRaises(ValueError):
-                RPC("test").call("torrent_reannounce", ids)
+                RPC(lambda: "test").call("torrent_reannounce", ids)

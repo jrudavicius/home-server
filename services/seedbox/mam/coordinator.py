@@ -13,6 +13,7 @@ import threading
 import time
 
 from authorization import Verdict, timestamp, verdict
+from daemon import RPC_DIR
 from recovery import RPC, Recovery
 
 
@@ -82,7 +83,15 @@ class Monitor:
 <a href="http://mousehole.home.arpa/web/">Manage Mousehole cookie</a></main></html>""".encode()
 
 
-def serve(monitor, authorization):
+def owner_authorization():
+    user = (RPC_DIR / "owner-username").read_text()
+    if not user:
+        raise ValueError("Missing owner username")
+    password = secret("torrent_client_user_password")
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+
+def serve(monitor):
     class Status(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -92,6 +101,11 @@ def serve(monitor, authorization):
                 self.send_error(404)
                 return
             supplied = self.headers.get("Authorization", "").encode()
+            try:
+                authorization = owner_authorization()
+            except (OSError, ValueError):
+                self.send_error(503)
+                return
             if not hmac.compare_digest(supplied, authorization.encode()):
                 self.send_response(401)
                 self.send_header("WWW-Authenticate", 'Basic realm="Seedbox"')
@@ -118,15 +132,12 @@ def log_status(monitor):
 
 def main(interval=30):
     os.umask(0o077)
-    user = secret("torrent_client_username")
-    password = secret("torrent_client_user_password")
-    authorization = "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
     monitor = Monitor(secret("mousehole_token"))
-    recovery = Recovery("/var/lib/mam-recovery/state.sqlite", RPC(authorization),
+    recovery = Recovery("/var/lib/mam-recovery/state.sqlite", RPC(owner_authorization),
                         monitor.read, "/run/secrets/mam_tracker_policy")
     monitor.started = recovery.started
     monitor.last_contact = recovery.auth()["contact"]
-    service = serve(monitor, authorization)
+    service = serve(monitor)
     threading.Thread(target=service.serve_forever, daemon=True).start()
     last = None
     while True:

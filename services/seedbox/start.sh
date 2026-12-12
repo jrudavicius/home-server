@@ -18,6 +18,17 @@ done
 # The stock UI and tools reach the guarded gateway on 9091. Only the gateway
 # and coordinator share the worker socket. A container start ends any old writer.
 install -d -m 0700 -o "$PUID" -g "$PGID" /run/seedbox-rpc
+# Publish the same username the image consumes. The worker has read-only
+# access to this private volume and reopens the file on every request.
+(
+    umask 077
+    owner=$(mktemp /run/seedbox-rpc/.owner.XXXXXX)
+    trap 'rm -f "$owner"' EXIT
+    printf '%s' "$USER" > "$owner"
+    chmod 0400 "$owner"
+    chown "$PUID:$PGID" "$owner"
+    mv -f "$owner" /run/seedbox-rpc/owner-username
+)
 rm -f /run/seedbox-rpc/uncertain-writer
 # Register the gateway as an s6 longrun alongside the daemon.
 services=/etc/s6-overlay/s6-rc.d
