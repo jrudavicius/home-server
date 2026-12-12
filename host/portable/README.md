@@ -21,6 +21,7 @@ so Pi-side Proton failure does not disconnect private administration.
 | `guard-dependency.conf` | `90-home-server-network.conf` under both `NetworkManager.service.d` and `docker.service.d` | Makes both services require the guard |
 | `90-home-server-network` | `/etc/NetworkManager/dispatcher.d/`, root-owned mode 0700 | Refreshes routes and LAN exceptions after uplink changes |
 | `test_network.py` | Run next to `network.py` on Linux | Exercises the real firewall in temporary network namespaces |
+| `seedbox_peer.py`, `seedbox-peer.service` | `/usr/local/sbin/seedbox-peer`, `/etc/systemd/system/` | Renews the Seedbox peer lease and updates the guard and torrent client |
 
 The helper owns only `inet home_server_portable`. It never flushes Docker's
 tables. Endpoint `/32` routes use protocol `242` and the lowest-metric active
@@ -28,6 +29,13 @@ physical default route. The dispatcher reads current state, so a queued event
 cannot restore an old home subnet. DHCP changes do not require editing the VPN
 profiles. `eth0` and `wlan0` are the supported physical interfaces; add any other
 uplink to the private JSON before using it.
+
+The Seedbox peer service fills two dedicated chains, a timed port set, and
+a marker for the pending allocation in this table. A guard refresh clears
+them atomically. The service reacquires
+before restoring peer ingress. Provision its Docker filter exception and
+account/profile prerequisites in the Seedbox deployment window.
+[Seedbox peer operations](../../services/seedbox/README.md#proton-peer-forwarding)
 
 Local access is allowed only to the currently connected RFC1918 subnet(s).
 Normal DNS on the physical uplinks is blocked even within those subnets.
@@ -48,7 +56,7 @@ Preserve the matched live baseline first; use the
 staged operations, not an unattended one-command installer. Keep a working local
 SSH session and arrange a timed rollback before activating the guard or routes.
 
-1. Install `wireguard-tools`, `nftables`, and Python 3. Use the existing
+1. Install `wireguard-tools`, `nftables`, `iptables`, and Python 3. Use the existing
    NetworkManager service; do not introduce another network manager. Check
    `eth0` and the home Wi-Fi profiles use DHCP and autoconnect.
 2. Run `sudo python3 host/portable/test_network.py` on the Pi. The test creates

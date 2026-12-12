@@ -143,7 +143,8 @@ service/secret references, and renders the production Compose projects, overlays
 and OpenBao smoke fixture with dummy credentials. It checks image tags and
 SHA-256 digests, the paired Komodo release and the shared OpenBao pin.
 On the Linux runner it exercises the host's Proton firewall in temporary network
-namespaces. To run that check locally on Linux with iproute2, ping and nftables
+namespaces, including a continuous UDP peer during a same-port Seedbox replacement.
+To run that check locally on Linux with iproute2, ping, iptables and nftables
 installed, run `sudo python3 host/portable/test_network.py`.
 It runs unit tests and six isolated Docker smoke suites:
 

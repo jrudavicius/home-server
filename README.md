@@ -807,9 +807,11 @@ while local access and the separate `wg-netcup` management tunnel remain
 available. The MikroTik's [whole-home policy](router/README.md) remains in place
 for other devices at that home.
 
-Proton inbound port allocation and NAT-PMP renewal are not configured here.
-The torrent client can initiate outgoing connections. Do not forward its peer port
-from the home WAN; see the router guide for details.
+For incoming Seedbox peers, install the allocator on the Pi and enable
+`seedbox-peer.service` after stack deployment. It renews the TCP and UDP peer
+port through `wg-proton`. Verify the lease, client listener and renewal before
+live acceptance. Keep peer forwarding disabled on the home WAN.
+[Proton peer forwarding](services/seedbox/README.md#proton-peer-forwarding)
 
 Stop the Komodo `management` bootstrap stack:
 

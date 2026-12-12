@@ -212,7 +212,7 @@ def seed(compose, env, name):
                        stdin=checks, env=env, check=True)
 
 
-def completed_state(compose, env, password):
+def completed_state(compose, env, password, expected_port):
     client = [*compose, "exec", "-T", "-e", f"TR_AUTH={env['TORRENT_CLIENT_USERNAME']}:{password}", "torrent-client"]
     for _ in range(60):
         info = subprocess.run([*client, "transmission-remote", "127.0.0.1:9091", "--authenv",
@@ -221,6 +221,9 @@ def completed_state(compose, env, password):
             rows = json.loads(info.stdout)["result"]["torrents"]
             for row in rows:
                 if row["name"] == "seed-in-place" and row["status"] == 6 and row["percent_done"] == 1:
+                    session = subprocess.check_output([*client, "transmission-remote", "127.0.0.1:9091",
+                        "--authenv", "--json", "--session-info"], env=env)
+                    assert json.loads(session)["result"]["peer_port"] == expected_port
                     hashes = subprocess.check_output([*client, "sha256sum",
                         "/downloads/complete/seed-in-place/first",
                         "/downloads/complete/seed-in-place/second"], env=env)
@@ -291,12 +294,19 @@ def main():
         assert direct.returncode == 7, f"Expected port 9091 to refuse connections, got {direct.returncode}"
 
         seed(client, env, "seed-in-place")
-        before = completed_state(client, env, password)
+        networks = json.loads(run("docker", "inspect", "-f", "{{json .NetworkSettings.Networks}}", client_id))
+        vpn_ip = networks[project + "_seedbox_vpn"]["IPAddress"]
+        with (FIXTURES / "peer-bindings.py").open() as checks:
+            subprocess.run(["docker", "exec", "-i", client_id, "python3", "-", vpn_ip],
+                           stdin=checks, env=env, check=True)
+        allocated_port = 45123
+        run("docker", "exec", client_id, "python3", "/seedbox/sync-peer-port.py", str(allocated_port), vpn_ip)
+        before = completed_state(client, env, password, allocated_port)
         check_plex()
         run(*client, "stop", "torrent-client")
         check_plex()
         run(*client, "up", "-d", "--wait", "--no-deps", "torrent-client")
-        assert completed_state(client, env, password) == before
+        assert completed_state(client, env, password, allocated_port) == before
         headers = check_owner_login(address, project, password, before[0])
         check_blocked_routes(address, headers)
         check_plex()

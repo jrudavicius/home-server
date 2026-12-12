@@ -1,6 +1,6 @@
 # Seedbox v1 Technical Design
 
-The Seedbox PRD defines the v1 requirements. The dedicated `seedbox` stack and browser route are tracked in #77. Live device and privacy checks are tracked in #28. The naming contract below is implemented by [#81](https://github.com/jrudavicius/home-server/issues/81). The running deployment uses earlier names until v1 configuration is provisioned and explicitly deployed. The connectivity design below covers incoming peers and MaM authorization. The [MaM runbook](mam/README.md) describes the implementation and pending live acceptance. [Seedbox PRD](prd.md) · [Implementation spec](https://github.com/jrudavicius/home-server/issues/14) · [Stack and route](https://github.com/jrudavicius/home-server/issues/77)
+The Seedbox PRD defines the v1 requirements. The dedicated `seedbox` stack and browser route are tracked in #77. The naming contract below is implemented by #81. The host peer service implements incoming connections for #85. The [MaM runbook](mam/README.md) covers authorization and recovery for #86. Live deployment and connectivity evidence belong in #28. [Seedbox PRD](prd.md) · [Implementation spec](https://github.com/jrudavicius/home-server/issues/14) · [Stack and route](https://github.com/jrudavicius/home-server/issues/77)
 
 ## Service directory and deployment
 
@@ -17,7 +17,8 @@ Use the following role-based names in code, configuration, tests and operational
 | Purpose | V1 name or default |
 | --- | --- |
 | Owner username, supplied as a Komodo Core secret | `TORRENT_CLIENT_USERNAME` |
-| Proton DNS server and peer port | `TORRENT_CLIENT_DNS`, `TORRENT_CLIENT_PEER_PORT` |
+| Proton DNS server | `TORRENT_CLIENT_DNS` |
+| Incoming peer port | Runtime TCP/UDP allocation managed by `seedbox-peer.service` |
 | Client profile path | `TORRENT_CLIENT_CONFIG_PATH`, default `/srv/server/config/torrent-client` |
 | Owner password file | `TORRENT_CLIENT_USER_PASSWORD_FILE`, default `/srv/server/secrets/torrent-client/torrent_client_user_password.txt` |
 | Compose secret and mounted secret path | `torrent_client_user_password`, `/run/secrets/torrent_client_user_password` |
@@ -103,7 +104,7 @@ Create an empty directory at `TORRENT_CLIENT_CONFIG_PATH` for the initial profil
 
 ## CI coverage and Home Server acceptance
 
-CI checks the protected bridge, UI isolation, Proton DNS, disabled IPv6 and the private landing-page listener. The existing private-access smoke test exercises the public webhook boundary. In issue #14, use the selected daemon image, disposable credentials, and a generated torrent file for the isolated CI checks below. Run all PRD scenarios on the upgraded Home Server. The connectivity checks in the planned section below must be added by their implementation issues. [CI workflow](../../.github/workflows/validate.yml) · [Compose network checks](tests/test_seedbox_network.py) · [PRD acceptance scenarios](prd.md#success-and-acceptance-criteria)
+CI checks the protected bridge, UI isolation, Proton DNS, disabled IPv6 and the private landing-page listener. The private-access smoke test exercises the public webhook boundary. The Seedbox smoke uses the selected daemon image, disposable credentials, and a generated torrent file. The connectivity section covers automated peer tests and the live checks on the upgraded Home Server. [CI workflow](../../.github/workflows/validate.yml) · [Compose network checks](tests/test_seedbox_network.py) · [PRD acceptance scenarios](prd.md#success-and-acceptance-criteria)
 
 | PRD scenario | CI checks for issue #14 | Acceptance on the upgraded Home Server |
 | --- | --- | --- |
@@ -120,19 +121,21 @@ For one selected torrent with a nonzero selected download size, the 4.1.4 inspec
 
 The earlier live acceptance records remain evidence for the then-deployed configuration. Verify the v1 naming implementation and its protected traffic on the Home Server after deployment. [Live acceptance](https://github.com/jrudavicius/home-server/issues/28)
 
-## Planned v1 connectivity
+## V1 connectivity
 
-The owner added incoming peer connections (`CONNECT-01`) and MaM support under `ADD-01` to v1 on December 11. Implement them as separate child issues of [#14](https://github.com/jrudavicius/home-server/issues/14), with separate PRs. Neither implementation depends on the other; final deployment and acceptance in [#28](https://github.com/jrudavicius/home-server/issues/28) require both. The existing Compose, host guard and deployment records do not establish either new capability.
+Incoming peer connections (`CONNECT-01`) and MaM support under `ADD-01` have independent implementation issues. Final deployment and acceptance require both. [Seedbox v1](https://github.com/jrudavicius/home-server/issues/14) · [Deployment and acceptance](https://github.com/jrudavicius/home-server/issues/28)
 
 ### Incoming peer connections through Proton
 
-Keep the existing host-managed `wg-proton` tunnel and protected `seedbox_vpn` bridge. Add supervised port allocation and renewal using Proton's supported NAT-PMP setup. Confirm that the account, P2P server and WireGuard profile permit forwarding when provisioning it. Treat the returned port and lease as runtime state; `TORRENT_CLIENT_PEER_PORT=51413` alone does not allocate an incoming port. [Proton manual port-forwarding guide](https://protonvpn.com/support/port-forwarding-manual-setup)
+`seedbox-peer.service` runs on the Pi. Its Python helper binds a UDP socket to both `wg-proton` and its IPv4 address and requests Proton's 60-second mapping from `10.2.0.1:5351` for UDP and TCP. It validates both NAT-PMP responses and requires a common unprivileged port distinct from RPC port 9091. The earlier expiry bounds the lease, measured from the first request. [Host helper](../../host/portable/seedbox_peer.py) · [Proton manual setup](https://protonvpn.com/support/port-forwarding-manual-setup) · [NAT-PMP wire format](https://www.rfc-editor.org/rfc/rfc6886#section-3.3)
 
-Coordinate the TCP/UDP mapping, the torrent client's listening port and a narrow host forwarding rule into its container. Permit new peer traffic only from `wg-proton` to that active destination and port. Do not publish the browser/RPC listener or forward peers from the home WAN or Netcup. Keep the existing guard, management routes and IPv6 restrictions. Disable competing client-side router port discovery and random port selection; reconcile the listening port after daemon restart so the static startup default cannot override the active allocation.
+Renewal is due by the midpoint of the shorter grant. The helper reserves 32 seconds for client synchronization, gateway replies and firewall operations when the grant allows it. A 60-second grant is due for renewal after 28 seconds and a 40-second grant after 8. For grants too short to reserve that time, the helper uses the earlier of the next five-second poll and the midpoint. It checks an active port before requesting its next grant. If checking a newly assigned port takes it into the renewal window, the helper refreshes the grant once and verifies any changed port before installing the rule.
 
-Reacquire and reconcile the allocation after tunnel reconnection or Seedbox restart. Stateful NAT retains the destination chosen for each flow, and the host guard admits established Proton traffic to Docker bridges. At lease expiry or a change of tunnel address, peer port or container destination, retire the rule and revoke or revalidate the existing TCP and UDP flows for that mapping. Packets arriving after cutover must stop reaching the retired destination, while unrelated connections and VPN-only egress continue. [Host forwarding guard](../../host/portable/network.py) · [nftables stateful NAT](https://wiki.nftables.org/wiki-nftables/index.php/Performing_Network_Address_Translation_%28NAT%29)
+Every five seconds the helper checks the tunnel, the container ID and start time, and the container's address on the standard `seedbox_vpn` Docker bridge. It executes the RPC helper in that container by ID. The helper uses the mounted credentials over loopback and reads back the peer settings. It verifies that the Transmission daemon owns the eligible IPv4 TCP and UDP sockets by matching their inodes to its file descriptors. After a bind conflict clears, it retries a missing listener by changing the port away and back on the running daemon. Startup disables router discovery and random port selection and preserves the profile's peer port. The host checks both endpoints again before publishing ingress. A pending request marker ties the allocation and any immediate renewal to the same guard table. Publication consumes that marker in the same nftables transaction as the forwarding rules. A guard refresh discards the marker, so the helper must obtain a fresh grant even if the tunnel identity is unchanged. A replaced endpoint also triggers fresh allocation. A daemon restart within the same container triggers another settings check. [RPC helper](sync-peer-port.py) · [Startup](start.sh)
 
-Give the owner redacted operational status for allocation, renewal and synchronization failures. Document provisioning and rollback with the implementation.
+The guard reserves conntrack bit `0x40000000` for this DNAT. An atomic nftables transaction installs the Proton interface index and address, bridge index, container address, and a kernel-timed port. DNAT runs before Docker's destination NAT. The forward chain rechecks the original tunnel address, interfaces, translated endpoint, direction and live port on every marked packet, then drops unmatched marked flows before its general established-flow rules. This cuts off a busy peer whose cached NAT destination belongs to the old container. A new peer can connect immediately. Docker's iptables backend receives one `DOCKER-USER` exception for original, marked DNAT entering from Proton towards a Docker bridge. The input hook drops new TCP/UDP arriving from Proton for host listeners. [Host guard](../../host/portable/network.py) · [Stateful NAT](https://wiki.nftables.org/wiki-nftables/index.php/Performing_Network_Address_Translation_%28NAT%29) · [Docker filter order](https://docs.docker.com/engine/network/firewall-iptables/)
+
+On allocation, renewal or synchronization failure the service clears ingress and retries. The kernel deadline also applies if the helper stalls. On stop, systemd clears the peer rules and removes the service's Docker exception. The egress guard continues to protect outgoing connections. [Provisioning, rollback and live checks](README.md#proton-peer-forwarding)
 
 ### MaM authorization through the torrent connection
 
@@ -178,7 +181,7 @@ Authorization failures, throttling or coordinator failures must never restart th
 
 ### New acceptance evidence
 
-| PRD scenario | Checks to add with implementation | Live evidence in #28 |
+| PRD scenario | Automated checks | Live evidence in #28 |
 | --- | --- | --- |
 | AC-CONNECT-01 | Exercise allocation, renewal, expiry/failure, changed ports, container restart and tunnel loss/recovery with controlled responses. In isolated network namespaces, keep an established UDP peer sending across container replacement on the same allocated port. Verify delivery to the retired destination stops at cutover, a new peer reaches the replacement, and an unrelated established flow continues. Check stale ports, other interfaces, browser/RPC isolation and VPN leaks. | A controlled external peer initiates a connection through Proton and receives verified torrent data, initially and after Seedbox restart and VPN reconnection. Record the addresses and ports before and after; test a changed allocation. Recheck VPN protection with the new rules active. |
 | AC-ADD-01-MAM | Use local fixtures for accepted/no-change contacts, changed exits, cookie rotation/restart, server-owned cooldown across restart, rejection, timeout and stale state. Exercise protected routing, private UI access, the [MaM implementation fixtures](#mam-implementation-fixtures), and the pinned daemon with explicit torrent selection, native timing and paused/queued/mixed/multi-tier controls. CI makes no real MaM requests. | The owner browses MaM from another connection while a MaM torrent announces successfully, downloads and seeds. In an agreed shared-tunnel window, change to an exit within an allowed ASN. Record contact timing, any cooldown, accepted authorization, the permitted recovery reannounce and a successful tracker result separately. Verify refreshed state survives restart, owner-repair status is actionable and unrelated/paused torrents are unchanged. The owner checks MaM's Client Status page. |

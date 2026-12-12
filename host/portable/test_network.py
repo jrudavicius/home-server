@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 
 import network
+from test_peer_ingress import check_peer_ingress
 
 
 def run(*args, ok=True, **kwargs):
@@ -17,7 +18,7 @@ def main():
     if os.geteuid() != 0:
         raise SystemExit("Run as root on Linux; all test networking stays in temporary namespaces")
     prefix = f"hs-vpn-{os.getpid()}"
-    pi, outside, app = (prefix + suffix for suffix in ("-pi", "-wan", "-app"))
+    pi, outside, app, replacement = (prefix + suffix for suffix in ("-pi", "-wan", "-app", "-new"))
     created = []
     servers = []
     checks = 0
@@ -49,7 +50,8 @@ def main():
         run("ip", "link", "set", second, "netns", right)
         for name, old, new, address in ((left, first, left_if, left_ip), (right, second, right_if, right_ip)):
             ns(name, "ip", "link", "set", old, "name", new)
-            ns(name, "ip", "address", "add", address, "dev", new)
+            if address:
+                ns(name, "ip", "address", "add", address, "dev", new)
             ns(name, "ip", "link", "set", new, "up")
 
     def echo(address, port):
@@ -89,8 +91,8 @@ except TimeoutError: sys.exit(1)
     def contact_from_bridge(expected_exit=None, blocked=False):
         # Two container addresses on the protected bridge represent the torrent client
         # and updater. The API fixture returns the source it actually observed.
-        for source in ("172.30.0.2", "172.30.0.3"):
-            result = ns(app, "python3", "-c", """
+        for client, source in ((app, "172.30.0.2"), (replacement, "172.30.0.3")):
+            result = ns(client, "python3", "-c", """
 from http.client import HTTPConnection
 import socket, sys
 source = sys.argv[1]
@@ -116,20 +118,25 @@ except OSError:
                 raise AssertionError(f"Fixture contact from {source}: {result}, expected {expected}")
 
     try:
-        for name in (pi, outside, app):
+        for name in (pi, outside, app, replacement):
             run("ip", "netns", "add", name)
             created.append(name)
             ns(name, "ip", "link", "set", "lo", "up")
         pair(pi, "eth0", "192.168.50.2/24", outside, "wan0", "192.168.50.1/24", "w")
-        pair(pi, "br-test", "172.30.0.1/24", app, "eth0", "172.30.0.2/24", "a")
+        ns(pi, "ip", "link", "add", "br-test", "type", "bridge")
+        ns(pi, "ip", "address", "add", "172.30.0.1/24", "dev", "br-test")
+        ns(pi, "ip", "link", "set", "br-test", "up")
+        for name, iface, ip, suffix in ((app, "veth-old", "172.30.0.2/24", "a"),
+                                        (replacement, "veth-new", "172.30.0.3/24", "b")):
+            pair(pi, iface, None, name, "eth0", ip, suffix)
+            ns(pi, "ip", "link", "set", iface, "master", "br-test")
+            ns(name, "ip", "route", "add", "default", "via", "172.30.0.1")
+            ns(name, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1")
         pair(pi, "wg-proton", "10.2.0.2/24", outside, "vpn0", "10.2.0.1/24", "p")
         pair(pi, "wg-netcup", "10.77.77.2/24", outside, "mgmt0", "10.77.77.3/24", "m")
         for address in ("203.0.113.9/32", "192.0.2.10/32", "198.51.100.10/32"):
             ns(outside, "ip", "address", "add", address, "dev", "lo")
         ns(pi, "ip", "route", "add", "default", "via", "192.168.50.1")
-        ns(app, "ip", "route", "add", "default", "via", "172.30.0.1")
-        ns(app, "ip", "addr", "add", "172.30.0.3/24", "dev", "eth0")
-        ns(app, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1")
         ns(pi, "sysctl", "-qw", "net.ipv4.ip_forward=1")
         ns(outside, "ip", "route", "add", "172.30.0.0/24", "via", "192.168.50.2")
         ns(pi, "ip", "-6", "address", "add", "fd00:50::2/64", "dev", "eth0", "nodad")
@@ -205,6 +212,8 @@ server.serve_forever()
             }
         }""")
         contact_from_bridge(expected_exit="10.2.0.2")
+        ns(pi, "nft", "delete", "table", "ip", "fixture_nat")
+        check_peer_ingress(pi, outside, app, replacement, ns, policy)
         ns(pi, "ip", "route", "del", "203.0.113.9/32")
         ns(pi, "ip", "link", "set", "wg-proton", "down")
         ns(outside, "ip", "route", "replace", "172.30.0.0/24", "via", "192.168.50.2")

@@ -44,7 +44,9 @@ if [ ! -f "$source_settings" ]; then
 fi
 staged=$(mktemp /config/.seedbox-settings.XXXXXX)
 trap 'rm -f "$staged"' EXIT
-jq '. + {
+jq 'del(.peer_port_random_on_start, .port_forwarding_enabled) + {
+    "peer-port-random-on-start": false,
+    "port-forwarding-enabled": false,
     "rpc-bind-address": "127.0.0.1",
     "rpc-port": 9092,
     "incomplete-dir-enabled": true,

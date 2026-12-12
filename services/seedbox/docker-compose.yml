@@ -23,9 +23,9 @@ services:
       - TZ=Europe/Vilnius
       - USER=${TORRENT_CLIENT_USERNAME:?Set TORRENT_CLIENT_USERNAME}
       - FILE__PASS=/run/secrets/torrent_client_user_password
-      - PEERPORT=${TORRENT_CLIENT_PEER_PORT:-51413}
     volumes:
       - ./start.sh:/seedbox/start.sh:ro
+      - ./sync-peer-port.py:/seedbox/sync-peer-port.py:ro
       - ./mam:/seedbox/mam:ro
       - ./mam/serve-daemon:/etc/s6-overlay/s6-rc.d/svc-transmission/run:ro
       - seedbox_rpc:/run/seedbox-rpc
