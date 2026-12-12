@@ -358,6 +358,40 @@ class Reconciliation(unittest.TestCase):
         self.assertEqual(self.worker.summary(), {})
         self.assertEqual(self.rpc.calls, [])
 
+    def test_final_rejection_is_persisted_before_same_exit_repair(self):
+        # The second torrent is healthy during selection, then times out
+        # while authorization is rejected between two ordinary polls.
+        first = torrent()
+        first["hash_string"] = "0" * 40
+        self.rpc.rows.append(first)
+        self.stats.update(last_announce_succeeded=True, last_announce_timed_out=False)
+        contacts = iter([Verdict("Authorization accepted", "Observe", 1001, IP),
+                         Verdict("Authorization rejected", at=1002)])
+        self.now = 1002
+        self.worker.read_contact = lambda: next(contacts)
+        self.worker.poll()
+        self.assertFalse(self.worker.auth()["accepted"])
+        self.assertEqual(self.worker.auth()["contact"], 1002)
+        self.assertEqual(self.worker.summary(), {NATIVE: 2})
+        self.assertEqual(self.rpc.calls, [])
+        first["status"] = 0
+        self.stats.update(last_announce_succeeded=False, last_announce_timed_out=True, last_announce_time=1002)
+        self.worker.read_contact = lambda: self.result
+        self.accepted()
+        self.assertEqual(self.rpc.calls, [{"ids": [KEY]}])
+
+    def test_final_rejection_stops_the_remaining_batch(self):
+        other = torrent()
+        other["hash_string"] = "b" * 40
+        self.rpc.rows.append(other)
+        contacts = iter([Verdict("Authorization accepted", "Observe", 1001, IP),
+                         Verdict("Authorization rejected", at=1002)])
+        self.worker.read_contact = lambda: next(contacts)
+        self.now = 1002
+        self.worker.poll()
+        self.assertEqual(self.worker.summary(), {NATIVE: 2})
+        self.assertEqual(self.rpc.calls, [])
+
     def test_policy_and_empty_selection_fail_closed(self):
         for hosts in ([], ["*.fixture.test"], ["tracker.fixture.test/announce"], ["example..net"]):
             self.policy.write_text(json.dumps({"tracker_hosts": hosts}))

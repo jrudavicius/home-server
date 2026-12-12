@@ -182,16 +182,19 @@ class Recovery:
     def auth(self):
         return self.db.execute("SELECT * FROM authorization").fetchone()
 
+    def reject(self, contact):
+        with self.db:
+            self.db.execute("UPDATE authorization SET accepted=0, contact=MAX(contact,?) "
+                            "WHERE accepted=1 OR contact<?", (contact.at, contact.at))
+            self.db.execute("UPDATE torrent SET phase=? WHERE phase=?", (NATIVE, PENDING))
+
     def poll(self):
         v = self.read_contact()
         previous = self.auth()
         if v.at <= self.started and self.reconcile_gap:
             return "Waiting for a contact made after coordinator startup."
         if not v.accepted or v.at < previous["contact"]:
-            with self.db:
-                if previous["accepted"] or v.at > previous["contact"]:
-                    self.db.execute("UPDATE authorization SET accepted=0, contact=MAX(contact,?)", (v.at,))
-                self.db.execute("UPDATE torrent SET phase=? WHERE phase=?", (NATIVE, PENDING))
+            self.reject(v)
             return "Recovery waits for accepted authorization."
         if not previous["accepted"] or previous["ip"] != v.ip:
             with self.db:
@@ -226,6 +229,8 @@ class Recovery:
                                   (PENDING, self.clock())).fetchall()
         for key, in pending:
             self.dispatch(key, v, event["event"])
+            if not self.auth()["accepted"]:
+                return "Recovery waits for accepted authorization."
         return "Monitoring the subsequent tracker result."
 
     def unordered(self, prior, obs):
@@ -280,7 +285,10 @@ class Recovery:
         # Sample authorization first, then hold the writer guard for the final
         # torrent read and dispatch only.
         current = self.read_contact()
-        if not current.accepted or current.ip != expected.ip or current.at != expected.at:
+        if not current.accepted or current.at < expected.at:
+            self.reject(current)
+            return
+        if current.ip != expected.ip or current.at != expected.at:
             return
         with self.rpc.guarded():
             hosts, exclusive = tracker_policy(self.policy)
