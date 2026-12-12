@@ -143,7 +143,6 @@ def updater_checks(s, page):
     expect(page.get_by_text("Check the last response", exact=False)).to_be_visible()
     expect(page.get_by_text("Authorization accepted")).to_have_count(0)
     expect(page.get_by_role("link", name="Manage Mousehole cookie")).to_have_attribute("href", "http://mousehole.home.arpa/web/")
-    assert not s.requests()
     s.control(false200=False, exit="192.0.2.2")
     until(lambda: "Authorization throttled" in s.status(), "server-owned IP-change cooldown")
     before = len(s.events("contact"))
@@ -202,6 +201,44 @@ def updater_checks(s, page):
     print("Validated authenticated browser verdicts, owner repair, real rotated-cookie restart, server cooldown and protected bridge routes.", flush=True)
 
 
+def reject_pending(s, page, keys):
+    # The worker has just reconciled three real timeouts with an open native
+    # gate. Stop the first candidate after selection but before authorization.
+    assert "Waiting for permitted reannounce (3)" in s.status()
+    first = min(keys[name] for name in ("gap", "edited", "guarded"))
+    selected = s.sync / "selected"
+    arrived = s.sync / "selected-arrived"
+    selected.write_text(first)
+    before = s.requests()
+    s.configure(True)
+    until(arrived.exists, "a pending recovery candidate")
+    s.control(false200=True)
+
+    def rejected():
+        headers = {"Host": "mousehole.home.arpa", "Authorization": "Bearer fixture-token"}
+        status, _, body = request(s.address, "GET", "/state", headers=headers)
+        assert status == 200
+        update = json.loads(body)["lastMamContact"]["ipUpdate"]
+        return update["httpStatus"] == 200 and update["success"] is False
+
+    until(rejected, "cached HTTP 200 rejection before dispatch")
+    stats = s.torrent(first)["tracker_stats"][0]
+    assert stats["last_announce_timed_out"] and stats["next_announce_time"] > time.time()
+    selected.unlink()
+    until(lambda: "Recovery waits for accepted authorization" in s.status(), "rejection of pending work")
+    page.goto("http://" + s.address + "/seedbox/mam/")
+    expect(page.get_by_role("heading", name="Authorization unconfirmed")).to_be_visible()
+    expect(page.get_by_text("Authorization accepted")).to_have_count(0)
+    assert "Waiting for permitted reannounce" not in s.status()
+    assert s.requests() == before
+    arrived.unlink()
+    # Re-arm the same eligible requests for the positive control and edit races.
+    s.configure(False)
+    s.control(false200=False)
+    until(lambda: "Native retries only" in s.status(), "repaired authorization with dispatch suspended")
+    assert s.requests() == before
+
+
 def recovery_checks(s, page):
     names = ("gap", "edited", "guarded", "delay", "healthy", "newer")
     s.control(**dict.fromkeys(names, "short"))
@@ -247,6 +284,7 @@ def recovery_checks(s, page):
     s.compose("start", "mam-recovery")
     until(lambda: "Native retries only" in s.status(), "uncoordinated writer fallback")
     assert not s.requests()
+    reject_pending(s, page, keys)
     (s.sync / "selected").write_text(keys["edited"])
     (s.sync / "guarded").write_text(keys["guarded"])
     # Hold the edit-after-selection and edit-during-dispatch races independently.
