@@ -300,8 +300,10 @@ def recovery_checks(s, page):
     s.compose("restart", "mam-recovery")
     until(lambda: "Authorization accepted" in s.status() and "Monitoring" in s.status(), "second startup reconciliation")
     assert s.requests() == issued
+    daemon_id = s.compose("exec", "-T", "mam-recovery", "cat", "/run/seedbox-rpc/daemon-id")
     s.compose("restart", "torrent-client")
     until(lambda: s.torrent(keys["paused"]).get("status") == 0, "daemon restart")
+    assert s.compose("exec", "-T", "mam-recovery", "cat", "/run/seedbox-rpc/daemon-id") != daemon_id
     time.sleep(3)
     assert s.requests() == issued
     logs = s.compose("logs", "mam-recovery")

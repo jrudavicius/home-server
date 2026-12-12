@@ -10,7 +10,7 @@ import sqlite3
 import time
 from urllib.parse import urlsplit
 
-from daemon import DaemonConnection, NotSent, UNCERTAIN_WRITER
+from daemon import DaemonConnection, NotSent, RPC_DIR, UNCERTAIN_WRITER
 
 
 FIELDS = ["hash_string", "status", "metadata_percent_complete", "trackers", "tracker_stats"]
@@ -41,8 +41,14 @@ def tracker_policy(path):
 class RPC:
     def __init__(self, authorization):
         self.headers = {"Content-Type": "application/json", "Authorization": authorization}
-        self.generation = ""
         self.connection = None
+
+    @property
+    def generation(self):
+        value = (RPC_DIR / "daemon-id").read_text().strip()
+        if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", value):
+            raise ValueError("Invalid daemon launch identifier")
+        return value
 
     @contextmanager
     def guarded(self):
@@ -71,7 +77,6 @@ class RPC:
                     if not token:
                         raise ValueError("Missing daemon session")
                     self.headers["X-Transmission-Session-Id"] = token
-                    self.generation = hashlib.sha256(token.encode()).hexdigest()
                     continue
                 if (response.status in (401, 403, 409) or
                         (response.status == 503 and response.getheader("X-Seedbox-Dispatch") == "not-sent")):
@@ -193,11 +198,14 @@ class Recovery:
         with self.db:
             self.db.execute("UPDATE authorization SET contact=? WHERE contact!=?", (v.at, v.at))
         hosts, exclusive = tracker_policy(self.policy)
+        generation = self.rpc.generation
         rows = self.rpc.torrents()
+        if self.rpc.generation != generation:
+            raise OSError("Daemon changed during inventory")
         if not isinstance(rows, list):
             raise ValueError("Invalid torrent list")
         event = self.auth()
-        new_daemon = bool(event["daemon"] and event["daemon"] != self.rpc.generation)
+        new_daemon = bool(event["daemon"] and event["daemon"] != generation)
         seen = set()
         with self.db:
             for row in rows:
@@ -208,8 +216,8 @@ class Recovery:
             for key, in self.db.execute("SELECT hash FROM torrent").fetchall():
                 if key not in seen:
                     self.db.execute("DELETE FROM torrent WHERE hash=?", (key,))
-            if event["scan"] or event["daemon"] != self.rpc.generation:
-                self.db.execute("UPDATE authorization SET scan=0, daemon=?", (self.rpc.generation,))
+            if event["scan"] or event["daemon"] != generation:
+                self.db.execute("UPDATE authorization SET scan=0, daemon=?", (generation,))
         self.reconcile_gap = False
         if not exclusive or UNCERTAIN_WRITER.exists() or not self.rpc.exclusive():
             return "Native retries only. Verify exclusive RPC access before enabling recovery."
@@ -224,7 +232,7 @@ class Recovery:
         same = prior and prior["layout"] == obs.layout and not new_daemon
         ordered = same and (obs.at > prior["at"] or (obs.at == prior["at"] and obs.result == prior["result"]))
         newer = ordered and obs.at > prior["at"]
-        attempted = prior["attempted"] if same else 0
+        attempted = prior["attempted"] if prior and prior["layout"] == obs.layout else 0
         phase = prior["phase"] if ordered else NATIVE
         retry = prior["retry"] if ordered else 0
         tries = prior["tries"] if ordered else 0

@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mam"))
 from authorization import CHECK, MAX_AGE, REPAIRS, Verdict, verdict
@@ -290,6 +291,54 @@ class Reconciliation(unittest.TestCase):
         self.accepted()
         self.assertEqual(self.rpc.calls, [])
         self.assertEqual(self.worker.summary(), {NATIVE: 1})
+
+    def rotate_token(self):
+        # Exercise the real 409 handshake while a single daemon stays alive.
+        rpc = RPC("fixture")
+        rpc.headers["X-Transmission-Session-Id"] = "previous"
+        challenge, success = Mock(status=409), Mock(status=200)
+        challenge.getheader.return_value = "rotated"
+        success.read.return_value = b'{"id": 1, "result": {}}'
+        with patch("recovery.RPC_DIR", self.path), patch("recovery.DaemonConnection") as connection:
+            (self.path / "daemon-id").write_text(self.rpc.generation)
+            connection.return_value.getresponse.side_effect = [challenge, success]
+            rpc.call("session_get", {})
+            self.assertEqual(rpc.headers["X-Transmission-Session-Id"], "rotated")
+            self.rpc.generation = rpc.generation
+
+    def test_token_rotation_preserves_pending_work(self):
+        self.rpc.generation = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        self.rpc.behavior = "deferred"
+        self.accepted()
+        self.rotate_token()
+        self.now += 31
+        self.rpc.behavior = "sent"
+        self.accepted()
+        self.assertEqual(self.worker.summary(), {ISSUED: 1})
+        self.assertEqual(len(self.rpc.calls), 2)
+
+    def test_token_rotation_does_not_replay_an_uncertain_attempt(self):
+        self.rpc.generation = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        self.rpc.behavior = "lost"
+        with self.assertRaises(ConnectionError):
+            self.accepted()
+        self.rotate_token()
+        self.accepted()
+        self.accepted("192.0.2.2")
+        self.assertEqual(len(self.rpc.calls), 1)
+
+    def test_restart_during_inventory_does_not_commit_a_mixed_snapshot(self):
+        original = self.rpc.torrents
+
+        def restart():
+            self.rpc.generation = "new-daemon"
+            return original()
+
+        self.rpc.torrents = restart
+        with self.assertRaises(OSError):
+            self.accepted()
+        self.assertEqual(self.worker.summary(), {})
+        self.assertEqual(self.rpc.calls, [])
 
     def test_policy_and_empty_selection_fail_closed(self):
         for hosts in ([], ["*.fixture.test"], ["tracker.fixture.test/announce"], ["example..net"]):
