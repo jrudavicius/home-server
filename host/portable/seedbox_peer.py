@@ -21,6 +21,11 @@ PEER_BIT = "0x40000000"
 POLL = 5
 LIFETIME = 60
 NFT_TIMEOUT = 2
+NATPMP_TIMEOUT = 2
+SYNC_TIMEOUT = 20
+# Allow a client check, both gateway replies, and time for the installed-port
+# lookup, request marker, publication and the previous rule's early expiry.
+RENEWAL_HEADROOM = SYNC_TIMEOUT + 2 * NATPMP_TIMEOUT + 4 * NFT_TIMEOUT
 # The guard checks the complete live path before Docker's filter at priority 0.
 DOCKER_RULE = ["-i", TUNNEL, "-o", "br-+", "-m", "conntrack", "--ctdir", "ORIGINAL",
                "--ctstate", "DNAT", "-m", "connmark", "--mark", f"{PEER_BIT}/{PEER_BIT}",
@@ -75,7 +80,7 @@ def allocation(target):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, TUNNEL.encode() + b"\0")
         sock.bind((str(target.tunnel_ip), 0))
-        sock.settimeout(2)
+        sock.settimeout(NATPMP_TIMEOUT)
         sock.connect(GATEWAY)
         for opcode in (1, 2):
             sock.send(struct.pack("!BBHHHI", 0, opcode, 0, 0, 1, LIFETIME))
@@ -89,7 +94,9 @@ def allocation(target):
     if port != tcp_port or tcp_epoch < udp_epoch:
         raise ValueError("inconsistent TCP/UDP allocation")
     lifetime = min(LIFETIME, udp_seconds, tcp_seconds)
-    return Lease(port, started + lifetime / 2, started + lifetime)
+    # Keep short grants on a regular polling cadence, at most half a grant apart.
+    renew_after = min(lifetime / 2, max(POLL, lifetime - RENEWAL_HEADROOM))
+    return Lease(port, started + renew_after, started + lifetime)
 
 
 def nft(script, timeout=NFT_TIMEOUT):
@@ -137,7 +144,7 @@ def docker_filter(enable):
 
 def sync_client(target, port):
     run("docker", "exec", target.container_id, "python3", "/seedbox/sync-peer-port.py",
-        str(port), str(target.client_ip), timeout=20)
+        str(port), str(target.client_ip), timeout=SYNC_TIMEOUT)
 
 
 def lease_installed(port):
@@ -174,12 +181,12 @@ class Forwarder:
             docker_filter(True)
             lease = self.lease
             checked_port = None
-            if lease and time.monotonic() < lease.renew_at and lease_installed(lease.port):
+            if lease and time.monotonic() < lease.expires and lease_installed(lease.port):
                 stage = "torrent client synchronization failed"
                 sync_client(target, lease.port)
                 checked_port = lease.port
-            # A routine client check can cross the renewal deadline. Renew now
-            # and reuse that check if the provider returns the same port.
+            # Check the active port before requesting its next grant so a slow
+            # successful check does not consume that new grant's lifetime.
             renew = checked_port is None or time.monotonic() >= lease.renew_at
             if renew:
                 # Only this allocator can consume its pending request. Replacing
@@ -187,14 +194,21 @@ class Forwarder:
                 pending = f"element {TABLE} seedbox_pending {{ {os.getpid()} }}"
                 stage = "host forwarding unavailable"
                 nft(f"flush set {TABLE} seedbox_pending\nadd {pending}\n")
-                stage = "allocation failed" if lease is None else "renewal failed"
-                new = allocation(target)
-                if lease and (lease.port != new.port or time.monotonic() >= lease.expires):
-                    self.close()
-                lease = new
-            if checked_port != lease.port:
-                stage = "torrent client synchronization failed"
-                sync_client(target, lease.port)
+                # On first acquisition or a port change the check must follow
+                # the grant. If it uses the renewal window, refresh once while
+                # the check is current. A changed port still needs its own check.
+                for _ in range(2):
+                    stage = "allocation failed" if lease is None else "renewal failed"
+                    lease = allocation(target)
+                    if self.lease and (self.lease.port != lease.port or time.monotonic() >= self.lease.expires):
+                        self.close()
+                    if checked_port == lease.port:
+                        break
+                    stage = "torrent client synchronization failed"
+                    sync_client(target, lease.port)
+                    checked_port = lease.port
+                    if not (lease.renew_at <= time.monotonic() < lease.expires):
+                        break
             # Docker exec was addressed to the immutable ID. Check both endpoints
             # again before authorizing delivery to the IP read before the RPC.
             stage = "endpoint changed during synchronization"
