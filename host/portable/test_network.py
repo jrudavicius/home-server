@@ -38,8 +38,8 @@ def main():
         ruleset = json.loads(ns(outside, "nft", "-j", "list", "table", "inet", "probe").stdout)
         counters = [entry["counter"] for entry in ruleset["nftables"] if "counter" in entry]
         packets = {counter["name"]: counter["packets"] for counter in counters}
-        # The unguarded Pi and container each send one public ping and one DNS probe.
-        if packets != {"public_ping": 2, "dns": 2}:
+        # Only the unguarded baseline may appear in any WAN counter.
+        if packets != {"public_ping": 2, "dns": 2, "updater_http": 2, "updater_dns": 2, "ipv6_ping": 1}:
             raise AssertionError(f"{phase}: ordinary uplink saw {packets}, expected only the unguarded probes")
         checks += 1
 
@@ -88,6 +88,35 @@ except TimeoutError: sys.exit(1)
             raise AssertionError(f"{name}: UDP {address}:{port}, mark={mark}, expected success={expect}")
         checks += 1
 
+    def contact_from_bridge(expected_exit=None, blocked=False):
+        # Two container addresses on the protected bridge represent the torrent client
+        # and updater. The API fixture returns the source it actually observed.
+        for client, source in ((app, "172.30.0.2"), (replacement, "172.30.0.3")):
+            result = ns(client, "python3", "-c", """
+from http.client import HTTPConnection
+import socket, sys
+source = sys.argv[1]
+dns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+dns.bind((source, 0))
+dns.settimeout(0.6)
+# DNS query for A fixture.test. (the local fixture echoes the datagram).
+query = bytes.fromhex("010001000001000000000000076669787475726504746573740000010001")
+dns.sendto(query, ("203.0.113.9", 53))
+try:
+    print("dns" if dns.recv(512) == query else "invalid")
+except OSError:
+    print("blocked")
+try:
+    http = HTTPConnection("203.0.113.9", 8080, timeout=0.6, source_address=(source, 0))
+    http.request("GET", "/")
+    print(http.getresponse().read().decode())
+except OSError:
+    print("blocked")
+""", source).stdout.splitlines()
+            expected = ["blocked", "blocked"] if blocked else ["dns", expected_exit or source]
+            if result != expected:
+                raise AssertionError(f"Fixture contact from {source}: {result}, expected {expected}")
+
     try:
         for name in (pi, outside, app, replacement):
             run("ip", "netns", "add", name)
@@ -102,6 +131,7 @@ except TimeoutError: sys.exit(1)
             pair(pi, iface, None, name, "eth0", ip, suffix)
             ns(pi, "ip", "link", "set", iface, "master", "br-test")
             ns(name, "ip", "route", "add", "default", "via", "172.30.0.1")
+            ns(name, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1")
         pair(pi, "wg-proton", "10.2.0.2/24", outside, "vpn0", "10.2.0.1/24", "p")
         pair(pi, "wg-netcup", "10.77.77.2/24", outside, "mgmt0", "10.77.77.3/24", "m")
         for address in ("203.0.113.9/32", "192.0.2.10/32", "198.51.100.10/32"):
@@ -113,16 +143,36 @@ except TimeoutError: sys.exit(1)
         ns(outside, "ip", "-6", "address", "add", "fd00:50::1/64", "dev", "wan0", "nodad")
         ns(outside, "ip", "-6", "address", "add", "2001:db8::9/128", "dev", "lo", "nodad")
         ns(pi, "ip", "-6", "route", "add", "default", "via", "fd00:50::1")
-        for address, port in (("192.168.50.1", 53), ("192.0.2.10", 51820), ("198.51.100.10", 51820)):
+        for address, port in (("203.0.113.9", 53), ("192.168.50.1", 53), ("192.0.2.10", 51820), ("198.51.100.10", 51820)):
             echo(address, port)
+        api = subprocess.Popen(["ip", "netns", "exec", outside, "python3", "-u", "-c", """
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class Exit(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(self.client_address[0].encode())
+    def log_message(self, *args): pass
+server = HTTPServer(("203.0.113.9", 8080), Exit)
+print("ready", flush=True)
+server.serve_forever()
+"""], stdout=subprocess.PIPE, text=True)
+        servers.append(api)
+        assert api.stdout.readline().strip() == "ready"
         # Observe requests on the WAN side, independently of whether a reply can reach the sender.
         ns(outside, "nft", "-f", "-", input="""table inet probe {
             counter public_ping {}
             counter dns {}
+            counter updater_http {}
+            counter updater_dns {}
+            counter ipv6_ping {}
             chain observe {
                 type filter hook prerouting priority raw; policy accept;
+                iifname "wan0" ip6 daddr 2001:db8::9 icmpv6 type echo-request counter name ipv6_ping
                 iifname "wan0" ip daddr 203.0.113.9 icmp type echo-request counter name public_ping
                 iifname "wan0" ip daddr 192.168.50.1 udp dport 53 counter name dns
+                iifname "wan0" ip daddr 203.0.113.9 tcp dport 8080 tcp flags syn counter name updater_http
+                iifname "wan0" ip daddr 203.0.113.9 udp dport 53 counter name updater_dns
             }
         }""")
         ping(pi, "203.0.113.9")
@@ -130,6 +180,7 @@ except TimeoutError: sys.exit(1)
         ping(pi, "2001:db8::9")
         udp(pi, "192.168.50.1", 53)
         udp(app, "192.168.50.1", 53)
+        contact_from_bridge()
         check_wan_probes("unguarded baseline")
 
         config = json.loads((Path(__file__).parent / "portable-network.example.json").read_text())
@@ -140,6 +191,8 @@ except TimeoutError: sys.exit(1)
         ping(pi, "2001:db8::9", False)
         udp(pi, "192.168.50.1", 53, expect=False)
         udp(app, "192.168.50.1", 53, expect=False)
+        ping(app, "2001:db8::9", False)
+        contact_from_bridge(blocked=True)
         check_wan_probes("guarded startup")
         ping(outside, "192.168.50.2")
         ping(outside, "10.77.77.2")
@@ -152,6 +205,14 @@ except TimeoutError: sys.exit(1)
         ns(outside, "ip", "route", "replace", "172.30.0.0/24", "via", "10.2.0.2")
         ping(pi, "203.0.113.9")
         ping(app, "203.0.113.9")
+        ns(pi, "nft", "-f", "-", input="""table ip fixture_nat {
+            chain postroute {
+                type nat hook postrouting priority srcnat;
+                oifname "wg-proton" ip saddr 172.30.0.0/24 masquerade
+            }
+        }""")
+        contact_from_bridge(expected_exit="10.2.0.2")
+        ns(pi, "nft", "delete", "table", "ip", "fixture_nat")
         check_peer_ingress(pi, outside, app, replacement, ns, policy)
         ns(pi, "ip", "route", "del", "203.0.113.9/32")
         ns(pi, "ip", "link", "set", "wg-proton", "down")
@@ -159,6 +220,8 @@ except TimeoutError: sys.exit(1)
         ping(pi, "203.0.113.9", False)
         ping(app, "203.0.113.9", False)
         udp(app, "192.168.50.1", 53, expect=False)
+        ping(app, "2001:db8::9", False)
+        contact_from_bridge(blocked=True)
         check_wan_probes("protected route lost")
         ping(outside, "10.77.77.2")
         print(f"Passed {checks} isolated kernel checks: host/container egress, DNS, IPv6, marked transport, LAN and management")

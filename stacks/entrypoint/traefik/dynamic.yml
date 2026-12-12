@@ -34,6 +34,19 @@ http:
       priority: 20
       service: log-dashboard
 
+    mam-status:
+      rule: 'Path(`/seedbox/mam/`) && !Host(`transmission.home.arpa`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`)'
+      entryPoints: [web]
+      priority: 40
+      service: mam-status
+
+    mousehole:
+      # v0.6.0 uses absolute /web assets and root-relative API requests.
+      rule: 'Host(`mousehole.home.arpa`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`) && (Path(`/`) || PathPrefix(`/web/`) || Path(`/state`) || Path(`/events`) || Path(`/config`) || Path(`/login`) || Path(`/logout`) || Path(`/updates`) || Path(`/cookie`))'
+      entryPoints: [web]
+      priority: 40
+      service: mousehole
+
     seedbox:
       rule: 'PathPrefix(`/seedbox/`) && !Host(`transmission.home.arpa`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`)'
       entryPoints:
@@ -75,6 +88,16 @@ http:
       loadBalancer:
         servers:
           - url: "http://observability-log-dashboard:3000"
+
+    mam-status:
+      loadBalancer:
+        servers:
+          - url: "http://seedbox-mam-recovery:8080"
+
+    mousehole:
+      loadBalancer:
+        servers:
+          - url: "http://seedbox-mousehole:5010"
 
     seedbox:
       loadBalancer:

@@ -26,6 +26,9 @@ services:
     volumes:
       - ./start.sh:/seedbox/start.sh:ro
       - ./sync-peer-port.py:/seedbox/sync-peer-port.py:ro
+      - ./mam:/seedbox/mam:ro
+      - ./mam/serve-daemon:/etc/s6-overlay/s6-rc.d/svc-transmission/run:ro
+      - seedbox_rpc:/run/seedbox-rpc
       - type: bind
         source: ${TORRENT_CLIENT_CONFIG_PATH:?Set TORRENT_CLIENT_CONFIG_PATH}
         target: /config
@@ -44,7 +47,74 @@ services:
     secrets:
       - torrent_client_user_password
 
+  mousehole:
+    container_name: seedbox-mousehole
+    image: tmmrtn/mousehole:0.6.0@sha256:d0f25e13d63b4fff3319c0ed53f9d5390b4f7d0a693356bee385dfb377b6709d
+    restart: unless-stopped
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    entrypoint: ["/bin/sh", "-ec", "umask 077; exec bun run src/index.ts"]
+    # Upstream logs arbitrary API response text. The coordinator logs allowlisted outcomes.
+    logging:
+      driver: none
+    networks:
+      seedbox_vpn:
+        gw_priority: 1
+      seedbox_ui: {}
+    dns:
+      - ${TORRENT_CLIENT_DNS:?Set TORRENT_CLIENT_DNS to the Proton tunnel DNS address}
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv6.conf.default.disable_ipv6: "1"
+    environment:
+      MOUSEHOLE_UPDATE_INTERVAL_SECONDS: "300"
+      MOUSEHOLE_MAM_REQUEST_TIMEOUT_SECONDS: "10"
+      MOUSEHOLE_ALLOWED_HOSTS: mousehole.home.arpa,mousehole:5010,localhost:5010
+      MOUSEHOLE_ALLOWED_ORIGINS: http://mousehole.home.arpa
+      MOUSEHOLE_SEED_COOKIE_FILE: /run/secrets/mousehole_seed
+      MOUSEHOLE_AUTH_PASSWORD_FILE: /run/secrets/mousehole_password
+      MOUSEHOLE_AUTH_TOKEN_FILE: /run/secrets/mousehole_token
+    secrets: [mousehole_seed, mousehole_password, mousehole_token]
+    volumes:
+      - type: bind
+        source: ${MAM_STATE_PATH:-/srv/server/config/mam}/mousehole
+        target: /var/lib/mousehole
+        bind:
+          create_host_path: false
+
+  mam-recovery:
+    container_name: seedbox-mam-recovery
+    image: python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+    restart: unless-stopped
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    command: ["python", "-B", "/app/coordinator.py"]
+    networks: [seedbox_ui]
+    secrets: [mousehole_token, torrent_client_user_password, mam_tracker_policy]
+    volumes:
+      - ./mam:/app:ro
+      - seedbox_rpc:/run/seedbox-rpc:ro
+      - type: bind
+        source: ${MAM_STATE_PATH:-/srv/server/config/mam}/recovery
+        target: /var/lib/mam-recovery
+        bind:
+          create_host_path: false
+
+volumes:
+  seedbox_rpc: {}
+
 secrets:
+  mousehole_seed:
+    file: ${MAM_SECRET_PATH:-/srv/server/secrets/mam}/seed
+  mousehole_token:
+    file: ${MAM_SECRET_PATH:-/srv/server/secrets/mam}/token
+  mousehole_password:
+    file: ${MAM_SECRET_PATH:-/srv/server/secrets/mam}/password
+  mam_tracker_policy:
+    file: ${MAM_SECRET_PATH:-/srv/server/secrets/mam}/tracker-policy.json
   torrent_client_user_password:
     file: ${TORRENT_CLIENT_USER_PASSWORD_FILE:?Set TORRENT_CLIENT_USER_PASSWORD_FILE}
 

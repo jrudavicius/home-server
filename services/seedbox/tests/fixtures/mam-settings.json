@@ -1,0 +1,9 @@
+{
+  "dht-enabled": false,
+  "lpd-enabled": false,
+  "pex-enabled": false,
+  "port-forwarding-enabled": false,
+  "blocklist-enabled": false,
+  "default-trackers": "",
+  "message-level": 1
+}

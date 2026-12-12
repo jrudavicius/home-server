@@ -79,9 +79,9 @@ def main():
             run('up', '-d', '--wait', '--wait-timeout', '60')
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-            def status(base, method, path):
+            def status(base, method, path, host="203.0.113.10"):
                 request = urllib.request.Request(base + path, method=method,
-                                                 headers={'Host': '203.0.113.10'},
+                                                 headers={'Host': host},
                                                  data=b'{}' if method == 'POST' else None)
                 try:
                     with opener.open(request, timeout=5) as response:
@@ -93,7 +93,9 @@ def main():
             blocked = [
                 ('GET', allowed), ('PUT', allowed), ('GET', '/'),
                 ('GET', '/dashboard/'), ('GET', '/api/overview'),
-                ('GET', '/seedbox/'), ('POST', '/seedbox/rpc'),
+                ('GET', '/seedbox/'), ('POST', '/seedbox/rpc'), ('GET', '/seedbox/mam/'),
+                ('GET', '/web/'), ('GET', '/state'), ('PUT', '/cookie'), ('POST', '/updates'),
+                ('GET', '/health'), ('GET', '/metrics'),
                 ('POST', '/auth/login/LoginLocalUser'), ('POST', '/read/GetVersion'),
                 ('POST', '/write/UpdateStack'), ('POST', '/execute/DeployStack'),
                 ('POST', '/listener/github-elsewhere/'),
@@ -120,6 +122,10 @@ def main():
                 for method, path in cases:
                     actual = status(base, method, path)
                     assert actual == 404, (service, method, path, actual)
+                if service == 'proxy':
+                    # The rollback Traefik listener also receives the private router definitions.
+                    for path in ("/seedbox/mam/", "/web/", "/state", "/health", "/metrics"):
+                        assert status(base, "GET", path, "mousehole.home.arpa") == 404
                 assert status(base, 'POST', allowed) == 204
                 print(service + ': exact GitHub POST succeeds; other methods, paths and traversal are blocked.')
             plaintext = 'http://' + run('port', 'gateway', '8081')

@@ -4,6 +4,7 @@ Open **Seedbox** on the private Home Server landing page. The card opens `/seedb
 
 | Task | Files |
 | --- | --- |
+| Provision MaM authorization, repair the session or roll back | [MaM owner runbook and live acceptance for #28](mam/README.md) |
 | Deploy the `seedbox` project | [Compose](docker-compose.yml), [example environment](.env.example), [torrent client startup](start.sh) |
 | Verify the service | [Fresh browser access and seeding](tests/smoke_seedbox_access.py), [Compose network checks](tests/test_seedbox_network.py), [disposable fixtures and seeding check](tests/fixtures/) |
 | Deploy through Komodo | [Stack definitions](../../komodo/stacks.toml), [deployment procedure](../../komodo/procedures.toml), [mounts and Proton DNS](../../komodo/variables.toml) |
@@ -25,9 +26,9 @@ For a first v1 installation, provision the settings below. Keep the password fil
 | `SEEDBOX_PATH` | Data HDD directory, default `/srv/storage/seedbox` |
 
 1. Arrange the deployment window in [#28](https://github.com/jrudavicius/home-server/issues/28). A push to `main` can trigger `home-server-deploy`, so keep that trigger paused until the v1 configuration is provisioned. Finish any active deployment before preparing the reviewed revision. Merge and live deployment require the owner's explicit instruction.
-2. Prepare and verify the [data HDD and download directories](v1-technical-design.md#prepare-the-seedbox-directories), the empty profile directory, and the password file. Set `TORRENT_CLIENT_USERNAME` in `/srv/komodo/bootstrap.env`. Keep the password file outside both the checkout and profile, readable only by the deployment account and container root (mode `600` where ownership allows). Compose mounts it read-only at `/run/secrets/torrent_client_user_password`.
+2. Prepare and verify the [data HDD and download directories](v1-technical-design.md#prepare-the-seedbox-directories), the empty profile directory, and the password file. Set `TORRENT_CLIENT_USERNAME` in `/srv/komodo/bootstrap.env`. Keep the password file outside both the checkout and profile, readable by the deployment account, container root and the recovery worker's UID/GID 1000 through its restricted file mount. Compose mounts it read-only at `/run/secrets/torrent_client_user_password`.
 3. Install and verify the [host Proton guard](../../host/portable/README.md), including denial before the Proton route exists and after it is lost. Provision the external `seedbox_vpn` bridge with IPv6 disabled. Before starting the torrent client, verify Proton forwarding support and install the allocator helper and systemd unit on the Pi using steps 1–3 of the [peer forwarding runbook](#proton-peer-forwarding).
-4. Deploy `entrypoint` first to create the internal, IPv6-disabled `seedbox_ui` bridge, then deploy `seedbox`. Choose the path for this installation.
+4. Complete the [MaM provisioning steps](mam/README.md#provision-in-the-28-window), including sole-updater confirmation, private DNS, credentials and persistent state. Deploy `entrypoint` first to create the internal, IPv6-disabled `seedbox_ui` bridge, then deploy `seedbox`. Choose the path for this installation.
 
    - **Komodo.** From the reviewed root configuration, render the new Core secret. Sync `home-server-resources` and verify the Seedbox paths, DNS, username reference, and entrypoint's blocked hostname. The coordinated procedure orders both stacks. [Root bootstrap command](../../README.md#credential-setup)
    - **Manual Compose.** Populate private `.env` files from the entrypoint and Seedbox examples. Deploy `stacks/entrypoint/`, then run `docker compose up -d` from `services/seedbox/`.
@@ -51,7 +52,7 @@ Provision the host service from the reviewed checkout during the #28 window. Rec
    sudo systemctl reload home-server-network.service
    ```
 
-4. Deploy the reviewed `seedbox` stack with its two read-only scripts. This recreates the torrent client and briefly interrupts transfers and its private browser. Start the allocator with `sudo systemctl enable --now seedbox-peer.service`. It uses the client's mounted credentials inside the container. Proton account credentials and WireGuard keys stay in the existing private provisioning path.
+4. Before upgrading an existing deployment, complete [MaM provisioning](mam/README.md#provision-in-the-28-window), including worker access to the owner password file, and deploy the reviewed `entrypoint` stack. Deploy the reviewed `seedbox` stack with its read-only scripts. This recreates the torrent client and briefly interrupts transfers and its private browser. Start the allocator with `sudo systemctl enable --now seedbox-peer.service`. It uses the client's mounted credentials inside the container. Proton account credentials and WireGuard keys stay in the existing private provisioning path.
 
 ### Check the lease and listener
 
