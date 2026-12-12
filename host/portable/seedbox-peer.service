@@ -1,0 +1,17 @@
+[Unit]
+Description=Renew and forward the Seedbox Proton peer port
+Requires=home-server-network.service
+Wants=docker.service
+After=home-server-network.service docker.service
+
+[Service]
+ExecStart=/usr/local/sbin/seedbox-peer run
+ExecStopPost=/usr/local/sbin/seedbox-peer clear
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

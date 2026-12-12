@@ -35,11 +35,11 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -v
           python3 -m unittest discover -s services/seedbox/tests -v
-      - name: Test the Proton firewall in isolated network namespaces
+      - name: Test Proton peer cutover and the egress guard in isolated network namespaces
         run: |
-          if ! command -v nft >/dev/null; then
+          if ! command -v nft >/dev/null || ! command -v iptables >/dev/null; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends nftables
+            sudo apt-get install -y --no-install-recommends nftables iptables
           fi
           sudo python3 host/portable/test_network.py
 

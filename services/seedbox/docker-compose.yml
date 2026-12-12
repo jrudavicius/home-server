@@ -23,9 +23,9 @@ services:
       - TZ=Europe/Vilnius
       - USER=${TORRENT_CLIENT_USERNAME:?Set TORRENT_CLIENT_USERNAME}
       - FILE__PASS=/run/secrets/torrent_client_user_password
-      - PEERPORT=${TORRENT_CLIENT_PEER_PORT:-51413}
     volumes:
       - ./start.sh:/seedbox/start.sh:ro
+      - ./sync-peer-port.py:/seedbox/sync-peer-port.py:ro
       - type: bind
         source: ${TORRENT_CLIENT_CONFIG_PATH:?Set TORRENT_CLIENT_CONFIG_PATH}
         target: /config
