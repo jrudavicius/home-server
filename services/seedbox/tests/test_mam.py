@@ -429,6 +429,34 @@ class Reconciliation(unittest.TestCase):
         self.accepted("192.0.2.2")
         self.assertEqual(self.rpc.calls, [])
 
+    def test_new_completion_during_authorization_second_resolves_issued_request(self):
+        self.now = 1000.4
+        self.accepted()
+        self.assertEqual(self.worker.summary(), {ISSUED: 1})
+        self.stats.update(last_announce_time=1001, last_announce_start_time=1001,
+                          last_announce_succeeded=True, last_announce_timed_out=False,
+                          announce_state=1, next_announce_time=1601)
+        self.start()
+        self.accepted()
+        self.assertEqual(self.worker.summary(), {SUCCEEDED: 1})
+        self.assertEqual(len(self.rpc.calls), 1)
+
+    def test_same_second_without_dispatch_is_not_proof_of_recovery(self):
+        self.now = 1000.4
+        self.stats.update(last_announce_time=1001, last_announce_start_time=1001,
+                          last_announce_succeeded=True, last_announce_timed_out=False)
+        self.accepted()
+        self.assertIsNone(self.worker.latest_result())
+
+    def test_issue_from_an_older_exit_cannot_confirm_the_new_exit(self):
+        self.now = 1000.4
+        self.accepted()
+        self.stats.update(last_announce_time=1002, last_announce_start_time=1002,
+                          last_announce_succeeded=True, last_announce_timed_out=False,
+                          announce_state=1, next_announce_time=1602)
+        self.accepted("192.0.2.2")
+        self.assertIsNone(self.worker.latest_result())
+
     def test_policy_and_empty_selection_fail_closed(self):
         for hosts in ([], ["*.fixture.test"], ["tracker.fixture.test/announce"], ["example..net"]):
             self.policy.write_text(json.dumps({"tracker_hosts": hosts}))

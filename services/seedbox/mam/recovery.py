@@ -267,8 +267,14 @@ class Recovery:
         # Never replay an issued request, even if its reply was lost. A subsequent
         # completion resolves it; a failure stays visible and follows native retries.
         resolved_issue = phase == ISSUED and newer
-        if newer and obs.at >= event["event"]:
-            if obs.succeeded_after(event["event"]):
+        # Transmission reports whole seconds. A strictly later completion
+        # than the one sampled just before this event's dispatch establishes
+        # order even within Mousehole's fractional authorization second.
+        since = event["event"]
+        if resolved_issue and not event["scan"] and prior["attempted"] == prior["at"]:
+            since = int(since)
+        if newer and obs.at >= since:
+            if obs.succeeded_after(since):
                 phase = SUCCEEDED
             elif not obs.ok:
                 phase = FAILED
