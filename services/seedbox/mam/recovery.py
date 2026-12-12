@@ -143,6 +143,10 @@ def observe(torrent, hosts):
                     or parsed.port == 0 or "\\" in url or any(c.isspace() or ord(c) < 32 for c in url)):
                 return None
         active, = [r for r in stats if r["is_backup"] is False]
+        signature = hashlib.sha256(json.dumps(entries).encode()).hexdigest()
+        if active["has_announced"] is False:
+            # This eligible torrent has no completion yet. Never dispatch on it.
+            return Observation(key, signature, 0, False, "", False, 0, 0, 0)
         if active["has_announced"] is not True:
             return None
         at, started, state, due = (active[k] for k in (
@@ -156,7 +160,6 @@ def observe(torrent, hosts):
             return None
         result = hashlib.sha256(json.dumps([ok, timeout, message]).encode()).hexdigest()
         # Detect tracker edits and contradictory same-second results without storing private text.
-        signature = hashlib.sha256(json.dumps(entries).encode()).hexdigest()
         return Observation(key, signature, at, ok, result, timeout, started, state, due)
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
@@ -246,6 +249,13 @@ class Recovery:
     def record(self, obs, event, new_daemon):
         prior = self.db.execute("SELECT * FROM torrent WHERE hash=?", (obs.key,)).fetchone()
         same = prior and prior["layout"] == obs.layout
+        if not obs.at and (not same or not prior["result"]):
+            # For an empty result, at is the last inventory watermark. A first
+            # completion must be strictly later. Never overwrite a lost result
+            # with this baseline, since it could allow a replay after restart.
+            self.db.execute("INSERT OR REPLACE INTO torrent VALUES (?,?,?,?,?,?,?,?)",
+                            (obs.key, obs.layout, int(self.clock()), "", NATIVE, 0, 0, 0))
+            return
         if same and self.unordered(prior, obs):
             return
         ordered = same and not new_daemon

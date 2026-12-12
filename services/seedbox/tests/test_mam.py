@@ -392,6 +392,43 @@ class Reconciliation(unittest.TestCase):
         self.assertEqual(self.worker.summary(), {NATIVE: 2})
         self.assertEqual(self.rpc.calls, [])
 
+    def test_first_completed_timeout_during_downtime_is_reconciled_once(self):
+        self.stats.update(has_announced=False, last_announce_time=0)
+        self.accepted()
+        self.assertEqual(self.rpc.calls, [])
+        self.now += 10
+        self.stats.update(has_announced=True, last_announce_time=self.now)
+        self.start()
+        self.worker.poll()  # Still waiting for fresh authorization.
+        self.assertEqual(self.rpc.calls, [])
+        self.accepted()
+        self.start()
+        self.accepted()
+        self.assertEqual(self.rpc.calls, [{"ids": [KEY]}])
+
+    def test_first_completion_must_be_ordered_and_after_last_inventory(self):
+        self.stats.update(has_announced=False, last_announce_time=0)
+        self.accepted()
+        self.now += 10
+        self.accepted()
+        self.stats.update(has_announced=True, last_announce_time=self.now)
+        self.start()
+        self.accepted()
+        self.accepted("192.0.2.2")
+        self.assertEqual(self.rpc.calls, [])
+        self.assertEqual(self.worker.summary(), {AMBIGUOUS: 1})
+
+    def test_lost_result_cannot_create_a_new_first_announce_baseline(self):
+        self.rpc.hooks_disabled = False
+        self.accepted()
+        self.stats["has_announced"] = False
+        self.accepted()
+        self.rpc.hooks_disabled = True
+        self.stats["has_announced"] = True
+        self.start()
+        self.accepted("192.0.2.2")
+        self.assertEqual(self.rpc.calls, [])
+
     def test_policy_and_empty_selection_fail_closed(self):
         for hosts in ([], ["*.fixture.test"], ["tracker.fixture.test/announce"], ["example..net"]):
             self.policy.write_text(json.dumps({"tracker_hosts": hosts}))
