@@ -47,6 +47,18 @@ value = "/srv/server/secrets/torrent-client/torrent_client_user_password.txt"
 is_secret = false
 
 [[variable]]
+name = "MAM_STATE_PATH"
+description = "Seedbox Mousehole and recovery state parent directory."
+value = "/srv/server/config/mam"
+is_secret = false
+
+[[variable]]
+name = "MAM_SECRET_PATH"
+description = "Seedbox restricted credential and tracker policy directory."
+value = "/srv/server/secrets/mam"
+is_secret = false
+
+[[variable]]
 name = "NGROK_INSPECT_PORT"
 description = "Host port for the local ngrok inspection UI and API."
 value = "4040"

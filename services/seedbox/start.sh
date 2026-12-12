@@ -15,8 +15,28 @@ for dir in /downloads/incomplete /downloads/complete; do
     fi
 done
 
-# The image's fresh settings bind RPC to [::], including on hosts with the
-# IPv6 module loaded but disabled for the container. Traefik connects over IPv4.
+# The stock UI and tools reach the guarded gateway on 9091. Only the gateway
+# and coordinator share the worker socket. A container start ends any old writer.
+install -d -m 0700 -o "$PUID" -g "$PGID" /run/seedbox-rpc
+# Publish the same username the image consumes. The worker has read-only
+# access to this private volume and reopens the file on every request.
+(
+    umask 077
+    owner=$(mktemp /run/seedbox-rpc/.owner.XXXXXX)
+    trap 'rm -f "$owner"' EXIT
+    printf '%s' "$USER" > "$owner"
+    chmod 0400 "$owner"
+    chown "$PUID:$PGID" "$owner"
+    mv -f "$owner" /run/seedbox-rpc/owner-username
+)
+rm -f /run/seedbox-rpc/uncertain-writer
+# Register the gateway as an s6 longrun alongside the daemon.
+services=/etc/s6-overlay/s6-rc.d
+mkdir -p "$services/mam-rpc/dependencies.d"
+echo longrun > "$services/mam-rpc/type"
+cp /seedbox/mam/rpc-service/run "$services/mam-rpc/run"
+touch "$services/mam-rpc/dependencies.d/init-services" "$services/user/contents.d/mam-rpc"
+
 settings=/config/settings.json
 source_settings="$settings"
 if [ ! -f "$source_settings" ]; then
@@ -27,7 +47,8 @@ trap 'rm -f "$staged"' EXIT
 jq 'del(.peer_port_random_on_start, .port_forwarding_enabled) + {
     "peer-port-random-on-start": false,
     "port-forwarding-enabled": false,
-    "rpc-bind-address": "0.0.0.0",
+    "rpc-bind-address": "127.0.0.1",
+    "rpc-port": 9092,
     "incomplete-dir-enabled": true,
     "incomplete-dir": "/downloads/incomplete",
     "download-dir": "/downloads/complete",

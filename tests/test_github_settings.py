@@ -1,5 +1,6 @@
 import copy
 import json
+import re
 from pathlib import Path
 import sys
 import unittest
@@ -32,6 +33,19 @@ class GitHubSettingsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'differs'):
             github.main_rules(True)
         self.assertTrue(all(len(c.args) == 1 for c in api.call_args_list))
+
+    def test_main_requires_every_validation_suite_from_github_actions(self):
+        workflow = (github.RULESET.parents[1] / "workflows/validate.yml").read_text()
+        suite_list = re.search(r"^\s*suite: \[([^\]]+)\]", workflow, re.MULTILINE)
+        self.assertIsNotNone(suite_list)
+        suites = {name.strip() for name in suite_list.group(1).split(",")}
+        self.assertIn("myanonamouse", suites)
+        self.assertIn("if: matrix.suite == 'myanonamouse'", workflow)
+        status = next(r for r in self.policy["rules"] if r["type"] == "required_status_checks")
+        checks = status["parameters"]["required_status_checks"]
+        expected = {"Configuration validation"} | {f"Smoke: {suite}" for suite in suites}
+        self.assertCountEqual([(c["context"], c["integration_id"]) for c in checks],
+                              [(name, 15368) for name in expected])
 
     def test_required_check_integration_must_match(self):
         live = copy.deepcopy(self.policy)

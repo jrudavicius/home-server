@@ -1,0 +1,16 @@
+#!/usr/bin/with-contenv sh
+set -eu
+# Each supervised daemon launch gets its own identity, independent of the
+# periodically renewed Transmission RPC session token. Publish it atomically.
+(
+    umask 077
+    dir=/run/seedbox-rpc
+    cat /proc/sys/kernel/random/uuid > "$dir/daemon-id.new"
+    chown abc:abc "$dir/daemon-id.new"
+    mv -f "$dir/daemon-id.new" "$dir/daemon-id"
+)
+# LinuxServer can rewrite rpc-bind-address on IPv4-only kernels. The command-line
+# override keeps the raw daemon on loopback even in that case.
+exec s6-notifyoncheck -d -n 300 -w 1000 -c 'nc -z 127.0.0.1 9092' \
+    s6-setuidgid abc /usr/bin/transmission-daemon -g /config -f \
+    --rpc-bind-address 127.0.0.1 --port 9092

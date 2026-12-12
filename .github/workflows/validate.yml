@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [management, observability, discord, private-access, openbao]
+        suite: [management, observability, discord, private-access, myanonamouse, openbao]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,12 +70,17 @@ jobs:
       - name: Public webhook boundary
         if: matrix.suite == 'private-access'
         run: python3 tests/smoke_private_access.py
-      - name: Fresh Seedbox private browser access, seeding and Plex independence
-        if: matrix.suite == 'private-access'
+      - name: Install Seedbox browser fixture dependencies
+        if: matrix.suite == 'private-access' || matrix.suite == 'myanonamouse'
         run: |
           python3 -m venv "$RUNNER_TEMP/seedbox-web"
           "$RUNNER_TEMP/seedbox-web/bin/pip" install playwright==1.65.3 torf==4.3.1
-          "$RUNNER_TEMP/seedbox-web/bin/python" services/seedbox/tests/smoke_seedbox_access.py
+      - name: Fresh Seedbox private browser access, seeding and Plex independence
+        if: matrix.suite == 'private-access'
+        run: '"$RUNNER_TEMP/seedbox-web/bin/python" services/seedbox/tests/smoke_seedbox_access.py'
+      - name: MyAnonamouse authorization and Transmission recovery against local fixtures
+        if: matrix.suite == 'myanonamouse'
+        run: '"$RUNNER_TEMP/seedbox-web/bin/python" services/seedbox/tests/smoke_mam.py'
       - name: OpenBao deployment, credential rotation and snapshot recovery
         if: matrix.suite == 'openbao'
         run: python3 tests/smoke_openbao.py

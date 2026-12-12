@@ -11,12 +11,13 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def compose_config(directory):
+def compose_config(directory, **overrides):
     directory = ROOT / directory
     # Do not let an operator's shell override the committed example settings.
     env = {key: value for key, value in os.environ.items() if key in ("PATH", "HOME", "TMPDIR")}
     # The credential template is deliberately empty; use a test-only username.
     env["TORRENT_CLIENT_USERNAME"] = "test-only-user"
+    env.update(overrides)
     result = subprocess.run(
         ["docker", "compose", "--env-file", str(directory / ".env.example"),
          "-f", str(directory / "docker-compose.yml"), "config", "--format", "json"],
@@ -36,11 +37,52 @@ class SeedboxNetworking(unittest.TestCase):
 
     def test_no_vpn_container_or_shared_namespace(self):
         self.assertEqual(self.seedbox["name"], "seedbox")
-        self.assertEqual(set(self.seedbox["services"]), {"torrent-client"})
+        self.assertEqual(set(self.seedbox["services"]), {"torrent-client", "mousehole", "mam-recovery"})
         self.assertEqual(set(self.media["services"]), {"streaming-server"})
         self.assertNotIn("network_mode", self.client)
         self.assertFalse(self.client.get("depends_on"))
         self.assertNotIn("wireguard_config", self.seedbox.get("secrets", {}))
+
+    def test_mousehole_shares_protected_routes_and_only_the_worker_reads_state(self):
+        updater = self.seedbox["services"]["mousehole"]
+        worker = self.seedbox["services"]["mam-recovery"]
+        for key in ("networks", "dns", "sysctls"):
+            self.assertEqual(updater[key], self.client[key])
+        self.assertNotIn("network_mode", updater)
+        self.assertFalse(updater.get("ports"))
+        self.assertFalse(worker.get("ports"))
+        self.assertEqual(set(worker["networks"]), {"seedbox_ui"})
+        self.assertEqual(updater["environment"]["MOUSEHOLE_UPDATE_INTERVAL_SECONDS"], "300")
+        self.assertEqual(updater["environment"]["MOUSEHOLE_MAM_REQUEST_TIMEOUT_SECONDS"], "10")
+        self.assertEqual(updater["restart"], "unless-stopped")
+        self.assertEqual(worker["cap_drop"], ["ALL"])
+        self.assertEqual({s["source"] for s in worker["secrets"]}, {
+            "mousehole_token", "torrent_client_user_password", "mam_tracker_policy"})
+        self.assertNotIn("torrent_client_username", self.seedbox["secrets"])
+        self.assertEqual(self.client["environment"]["USER"], "test-only-user")
+        rpc = next(v for v in worker["volumes"] if v["target"] == "/run/seedbox-rpc")
+        self.assertTrue(rpc["read_only"])
+        self.assertEqual(rpc["source"], "seedbox_rpc")
+        self.assertFalse(any("docker.sock" in v["target"] for v in worker["volumes"]))
+        self.assertEqual(updater["image"].split("@")[0], "tmmrtn/mousehole:0.6.0")
+
+    def test_komodo_propagates_default_and_custom_mam_paths(self):
+        variables = tomllib.loads((ROOT / "komodo/variables.toml").read_text())["variable"]
+        stacks = tomllib.loads((ROOT / "komodo/stacks.toml").read_text())["stack"]
+        env = next(s["config"]["environment"] for s in stacks if s["name"] == "seedbox")
+        for key in ("MAM_STATE_PATH", "MAM_SECRET_PATH"):
+            var = next(v for v in variables if v["name"] == key)
+            self.assertFalse(var["is_secret"])
+            self.assertIn(f"{key}=[[{key}]]", env.splitlines())
+        defaults = {v["name"]: v["value"] for v in variables}
+        custom = compose_config("services/seedbox", MAM_STATE_PATH="/alt/state", MAM_SECRET_PATH="/alt/files")
+        for config, state, files in ((self.seedbox, defaults["MAM_STATE_PATH"], defaults["MAM_SECRET_PATH"]),
+                                     (custom, "/alt/state", "/alt/files")):
+            for service, directory in (("mousehole", "mousehole"), ("mam-recovery", "recovery")):
+                mounts = config["services"][service]["volumes"]
+                self.assertIn(f"{state}/{directory}", [m["source"] for m in mounts])
+            for name in ("mousehole_seed", "mousehole_token", "mousehole_password", "mam_tracker_policy"):
+                self.assertEqual(Path(config["secrets"][name]["file"]).parent, Path(files))
 
     def test_seedbox_has_its_own_deployment_after_entrypoint_and_media(self):
         procedures = tomllib.loads((ROOT / "komodo/procedures.toml").read_text())["procedure"]

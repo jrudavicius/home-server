@@ -96,6 +96,7 @@ def check_upload(address, username, password, headers, plex_address):
             if version.split()[0] != "4.1.4":
                 raise AssertionError(f"Expected the pinned Transmission 4.1.4, received {version}")
             expect(page).to_have_url(base + "/seedbox/web/")
+            page.wait_for_load_state("networkidle")  # Finish first-load RPCs before observing the reload.
             with page.expect_response(lambda r: rpc_reply(r, "torrent_get")) as refreshed:
                 page.reload()
             assert isinstance(refreshed.value.json()["result"]["torrents"], list)
@@ -180,7 +181,7 @@ def check_access(address, username, password, plex_address):
 def check_blocked_routes(address, headers):
     # Use valid owner credentials and session ID, without following redirects.
     direct_paths = ("/transmission/", "/transmission/web/", "/transmission/rpc")
-    blocked_host_paths = ("/", *direct_paths, "/seedbox/", "/seedbox/web/", "/seedbox/rpc")
+    blocked_host_paths = ("/", *direct_paths, "/seedbox/", "/seedbox/web/", "/seedbox/rpc", "/seedbox/mam/")
     connection = http.client.HTTPConnection(address, timeout=5)
     try:
         for host, paths in (

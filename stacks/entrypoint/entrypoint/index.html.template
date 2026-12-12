@@ -104,6 +104,8 @@
         outline: none;
       }
 
+      .service a { color: var(--accent); }
+
       .service-top {
         display: flex;
         align-items: center;
@@ -252,15 +254,15 @@
           <p class="url"></p>
         </a>
 
-        <a class="service" href="/seedbox/">
+        <article class="service">
           <div class="service-top">
             <span class="mark">SB</span>
             <span class="badge">torrents</span>
           </div>
-          <h2>Seedbox</h2>
+          <h2><a href="/seedbox/">Seedbox</a></h2>
           <p class="description">Upload torrents and inspect their progress in the torrent client.</p>
-          <p class="url">/seedbox/</p>
-        </a>
+          <p><a href="/seedbox/mam/">MaM authorization</a></p>
+        </article>
       </section>
 
       <footer>

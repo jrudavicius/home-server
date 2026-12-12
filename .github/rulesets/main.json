@@ -57,6 +57,10 @@
             "integration_id": 15368
           },
           {
+            "context": "Smoke: myanonamouse",
+            "integration_id": 15368
+          },
+          {
             "context": "Smoke: openbao",
             "integration_id": 15368
           }
