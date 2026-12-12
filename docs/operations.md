@@ -145,7 +145,7 @@ SHA-256 digests, the paired Komodo release and the shared OpenBao pin.
 On the Linux runner it exercises the host's Proton firewall in temporary network
 namespaces. To run that check locally on Linux with iproute2, ping and nftables
 installed, run `sudo python3 host/portable/test_network.py`.
-It runs unit tests and five isolated Docker smoke suites:
+It runs unit tests and six isolated Docker smoke suites:
 
 - Management readiness, network isolation, native alert delivery, and backup/restore.
 - OpenBao Git deployment through Komodo, scheduled least-privilege snapshots, restore to an isolated vault, and PostgreSQL credential expiry.
@@ -153,6 +153,7 @@ It runs unit tests and five isolated Docker smoke suites:
 - The same Grafana rules with the Discord overlay, checking actual delivery to
   a local receiver after a synthetic fatal log.
 - Public webhook routing and private Seedbox access, including fresh authenticated browser access, stock upload and inspection, seeding after restart, blocked hosts and paths, and independent Plex availability.
+- MyAnonamouse authorization, rejected and accepted recovery work, cookie and username rotation, tracker timing, writer ordering, and restart behavior against isolated local fixtures.
 
 CI uses no repository secrets, production volumes, or actual Discord webhooks.
 The action dependency is pinned to a commit. Local equivalents require
@@ -167,13 +168,14 @@ python3 stacks/observability/tests/smoke.py
 python3 stacks/observability/tests/smoke.py --discord
 python3 tests/smoke_private_access.py
 python3 -m unittest discover -s services/seedbox/tests -v
+python3 services/seedbox/tests/smoke_mam.py
 ```
 
-For the fresh Seedbox browser smoke, install the Playwright and torf versions in the CI workflow and use its Chrome browser channel. Run `python3 services/seedbox/tests/smoke_seedbox_access.py`. It starts the current independent media stack and a new Seedbox profile with disposable volumes and loopback-only browser ports. It verifies anonymous access is denied, the authenticated torrent list starts empty, browser upload and inspection work, completed files keep seeding after restart with matching checksums, and Plex stays available while the torrent client is stopped and restarted. No previous release checkout or pre-v1 configuration is needed.
+For both Seedbox browser suites, install the Playwright and torf versions in the CI workflow and use its Chrome browser channel. Run `python3 services/seedbox/tests/smoke_seedbox_access.py`. It starts the current independent media stack and a new Seedbox profile with disposable volumes and loopback-only browser ports. It verifies anonymous access is denied, the authenticated torrent list starts empty, browser upload and inspection work, completed files keep seeding after restart with matching checksums, and Plex stays available while the torrent client is stopped and restarted. No previous release checkout or pre-v1 configuration is needed.
 
 The Komodo push webhook can deploy as soon as `main` advances. The
 [main branch ruleset](../.github/rulesets/main.json) requires a pull request,
-resolved review threads, and all six validation and smoke checks against current
+resolved review threads, and all seven validation and smoke checks against current
 `main` before merging. The scheduled availability check runs separately.
 
 The management and OpenBao smoke jobs use Ubuntu 22.04's Linux 6.8 kernel.
@@ -210,9 +212,15 @@ has drifted, compare it with `.github/rulesets/main.json` in
 Review any differences before updating it. When renaming a required check,
 publish the new job name on a PR before switching the live requirement.
 
+For the MyAnonamouse rollout, confirm that `Smoke: myanonamouse` has passed on
+the PR. Add that exact GitHub Actions check to the existing `Protect main`
+ruleset, keeping all six prior checks. Verify the seven required contexts
+against the reviewed JSON before merging. The configuration script reports
+drift in an existing ruleset and leaves it for the administrator to reconcile.
+
 | Area | Policy applied by the script |
 | --- | --- |
-| Main branch | PRs, up-to-date CI, all six checks from GitHub Actions, resolved review threads, force-push and deletion protection, zero bypass actors |
+| Main branch | PRs, up-to-date CI, all seven checks from GitHub Actions, resolved review threads, force-push and deletion protection, zero bypass actors |
 | Merges | Squash merges, manual merge decisions, an update-branch button and automatic deletion of merged head branches |
 | Actions | Full-length action SHAs, read-only workflow token by default, workflow approvals of PRs disabled, maintainer approval before running fork PR workflows from outside contributors |
 | Repository security | Secret scanning, push protection, Dependabot alerts and eligible security fixes, private vulnerability reports |
