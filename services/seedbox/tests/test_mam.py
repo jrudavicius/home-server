@@ -269,6 +269,28 @@ class Reconciliation(unittest.TestCase):
         self.assertEqual(self.rpc.calls, [])
         self.assertEqual(self.worker.summary(), {NATIVE: 1})
 
+    def test_tracker_retry_during_final_authorization_read_stays_native(self):
+        self.stats["next_announce_time"] = 1002
+
+        def read():
+            if self.worker.summary().get(PENDING):
+                self.now = 1003
+                self.stats.update(last_announce_time=1003, last_announce_result="tracker wait",
+                                  last_announce_timed_out=False, next_announce_time=1603)
+            return self.result
+
+        self.worker.read_contact = read
+        self.accepted()
+        self.assertEqual(self.rpc.calls, [])
+        self.assertEqual(self.worker.summary(), {NATIVE: 1})
+
+    def test_deadline_crossed_during_write_ahead_stays_native(self):
+        self.stats["next_announce_time"] = 1002
+        self.worker.clock = lambda: 1002 if self.worker.summary().get(ISSUED) else self.now
+        self.accepted()
+        self.assertEqual(self.rpc.calls, [])
+        self.assertEqual(self.worker.summary(), {NATIVE: 1})
+
     def test_policy_and_empty_selection_fail_closed(self):
         for hosts in ([], ["*.fixture.test"], ["tracker.fixture.test/announce"], ["example..net"]):
             self.policy.write_text(json.dumps({"tracker_hosts": hosts}))

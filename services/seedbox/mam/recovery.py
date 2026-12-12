@@ -255,6 +255,12 @@ class Recovery:
             self.db.execute("INSERT OR REPLACE INTO torrent VALUES (?,?,?,?,?,?,?,?)", values)
 
     def dispatch(self, key, expected, event):
+        # Mousehole may block while Transmission finishes a scheduled retry.
+        # Sample authorization first, then hold the writer guard for the final
+        # torrent read and dispatch only.
+        current = self.read_contact()
+        if not current.accepted or current.ip != expected.ip or current.at != expected.at:
+            return
         with self.rpc.guarded():
             hosts, exclusive = tracker_policy(self.policy)
             if not exclusive or not self.rpc.exclusive() or UNCERTAIN_WRITER.exists():
@@ -269,13 +275,16 @@ class Recovery:
                 with self.db:
                     self.db.execute("UPDATE torrent SET phase=? WHERE hash=?", (NATIVE, key))
                 return
-            current = self.read_contact()
-            if not current.accepted or current.ip != expected.ip or current.at != expected.at:
-                return
             # Write ahead of the side effect. A crash or uncertain reply means observe only.
             with self.db:
                 self.db.execute("UPDATE torrent SET phase=?,attempted=?,tries=tries+1 WHERE hash=?",
                                 (ISSUED, obs.at, key))
+            # Committing the write-ahead record can itself cross the deadline.
+            if obs.due <= self.clock():
+                with self.db:
+                    self.db.execute("UPDATE torrent SET phase=?, attempted=? WHERE hash=?",
+                                    (NATIVE, prior["attempted"], key))
+                return
             try:
                 self.rpc.call("torrent_reannounce", {"ids": [key]})
             except NotSent:
