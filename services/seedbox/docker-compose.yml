@@ -70,8 +70,8 @@ services:
     environment:
       MOUSEHOLE_UPDATE_INTERVAL_SECONDS: "300"
       MOUSEHOLE_MAM_REQUEST_TIMEOUT_SECONDS: "10"
-      MOUSEHOLE_ALLOWED_HOSTS: mousehole.home.arpa,mousehole:5010,localhost:5010
-      MOUSEHOLE_ALLOWED_ORIGINS: http://mousehole.home.arpa
+      MOUSEHOLE_ALLOWED_HOSTS: mousehole.homewherever.duckdns.org,mousehole:5010,localhost:5010
+      MOUSEHOLE_ALLOWED_ORIGINS: https://mousehole.homewherever.duckdns.org
       MOUSEHOLE_SEED_COOKIE_FILE: /run/secrets/mousehole_seed
       MOUSEHOLE_AUTH_PASSWORD_FILE: /run/secrets/mousehole_password
       MOUSEHOLE_AUTH_TOKEN_FILE: /run/secrets/mousehole_token

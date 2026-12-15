@@ -16,6 +16,8 @@ import uuid
 from playwright.sync_api import expect, sync_playwright
 from torf import Torrent
 
+from private_https import HOME, MOUSEHOLE, SEEDBOX, PrivateHTTPS, check_isolation, prepare
+
 
 SERVICE = Path(__file__).resolve().parents[1]
 FIXTURES = SERVICE / "tests/fixtures"
@@ -40,7 +42,10 @@ def until(check, description, seconds=45):
 
 
 def request(address, method, path, body=None, headers=None):
-    conn = http.client.HTTPConnection(address, timeout=15)
+    if isinstance(address, PrivateHTTPS):
+        conn = address.connection((headers or {}).get("Host", SEEDBOX))
+    else:
+        conn = http.client.HTTPConnection(address, timeout=15)
     try:
         conn.request(method, path, json.dumps(body) if body is not None else None,
                      {"Content-Type": "application/json", **(headers or {})})
@@ -65,7 +70,7 @@ class Stack:
                         TORRENT_CLIENT_USERNAME=USER, TORRENT_CLIENT_USER_PASSWORD_FILE=str(PASSWORD_FILE))
         self.command = ["docker", "compose", "-p", "mam-" + uuid.uuid4().hex[:12],
                         "--env-file", str(SERVICE / ".env.example"), "-f", str(SERVICE / "docker-compose.yml"),
-                        "-f", str(FIXTURES / "mam.yml")]
+                        "-f", str(FIXTURES / "mam.yml"), "-f", prepare(directory, self.env)]
         self.headers = {"Authorization": "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()}
 
     def configure(self, exclusive):
@@ -75,14 +80,15 @@ class Stack:
         return subprocess.check_output([*self.command, *args], env=self.env, text=True).strip()
 
     def start(self):
+        check_isolation(json.loads(self.compose("config", "--format", "json")))
         for service, target in (("mousehole", "/var/lib/mousehole"), ("mam-recovery", "/var/lib/mam-recovery")):
             self.compose("run", "--rm", "--no-deps", "--user", "0:0", "--cap-add", "CHOWN", "--entrypoint", "sh", service,
                          "-ec", 'chmod 700 "$1" && chown 1000:1000 "$1"', "sh", target)
         self.compose("up", "-d", "fixture", "reverse-proxy", "landing-page", "torrent-client")
-        self.address = self.compose("port", "reverse-proxy", "80")
+        self.address = PrivateHTTPS(self.compose("port", "reverse-proxy", "443"), self.env)
         self.api = self.compose("port", "fixture", "8081")
         self.compose("up", "-d", "mousehole", "mam-recovery")
-        until(lambda: request(self.address, "POST", "/seedbox/rpc")[0] == 401, "the owner login")
+        until(lambda: request(self.address, "POST", "/rpc")[0] == 401, "the owner login")
         assert self.rpc("session_get", {"fields": ["version"]})["version"].split()[0] == "4.1.4"
 
     def control(self, **settings):
@@ -93,10 +99,10 @@ class Stack:
 
     def rpc(self, method, params):
         msg = {"jsonrpc": "2.0", "method": method, "params": params, "id": 1}
-        status, headers, body = request(self.address, "POST", "/seedbox/rpc", msg, self.headers)
+        status, headers, body = request(self.address, "POST", "/rpc", msg, self.headers)
         if status == 409:
             self.headers["X-Transmission-Session-Id"] = headers["x-transmission-session-id"]
-            status, _, body = request(self.address, "POST", "/seedbox/rpc", msg, self.headers)
+            status, _, body = request(self.address, "POST", "/rpc", msg, self.headers)
         if status in (502, 503, 504):
             raise ConnectionError("The fixture daemon is restarting")
         assert status == 200, status
@@ -119,14 +125,14 @@ class Stack:
         return path.read_text().splitlines() if path.exists() else []
 
     def status(self):
-        return request(self.address, "GET", "/seedbox/mam/", headers=self.headers)[2].decode()
+        return request(self.address, "GET", "/mam/", headers=self.headers)[2].decode()
 
 
 def updater_checks(s, page):
     until(lambda: s.events("contact") and "Authorization accepted" in s.status(), "first accepted contact")
     assert s.events("contact")[0]["rotated"] is False
-    assert request(s.address, "GET", "/seedbox/mam/")[0] == 401
-    host = {"Host": "mousehole.home.arpa"}
+    assert request(s.address, "GET", "/mam/")[0] == 401
+    host = {"Host": MOUSEHOLE}
     assert request(s.address, "GET", "/state", headers=host)[0] == 401
     assert request(s.address, "POST", "/login", {"password": PASSWORD},
                 {**host, "Origin": "http://elsewhere.test"})[0] == 403
@@ -135,14 +141,14 @@ def updater_checks(s, page):
     assert b"Mousehole" in request(s.address, "GET", "/web/", headers=host)[2]
     s.control(false200=True)
     until(lambda: "Authorization unconfirmed" in s.status(), "HTTP 200 with Success=false")
-    page.goto("http://" + s.address)
+    page.goto("https://" + HOME)
     page.get_by_role("link", name="MaM authorization").click()
     expect(page.get_by_role("heading", name="Authorization unconfirmed")).to_be_visible()
     expect(page.get_by_text("Last contact")).to_be_visible()
     expect(page.get_by_text("Next scheduled contact", exact=True)).to_be_visible()
     expect(page.get_by_text("Check the last response", exact=False)).to_be_visible()
     expect(page.get_by_text("Authorization accepted")).to_have_count(0)
-    expect(page.get_by_role("link", name="Manage Mousehole cookie")).to_have_attribute("href", "http://mousehole.home.arpa/web/")
+    expect(page.get_by_role("link", name="Manage Mousehole cookie")).to_have_attribute("href", "https://" + MOUSEHOLE + "/web/")
     s.control(false200=False, exit="192.0.2.2")
     until(lambda: "Authorization throttled" in s.status(), "server-owned IP-change cooldown")
     before = len(s.events("contact"))
@@ -159,6 +165,8 @@ def updater_checks(s, page):
     expect(page.get_by_role("heading", name="Authorization accepted")).to_be_visible()
     with page.expect_response(lambda r: r.url.endswith("/web/") and r.status == 200):
         page.get_by_role("link", name="Manage Mousehole cookie").click()
+    expect(page).to_have_url("https://" + MOUSEHOLE + "/web/")
+    page.wait_for_function("Array.from(document.styleSheets).some(s => s.href?.startsWith(location.origin + '/') && s.cssRules.length)")
     page.get_by_label("Password").fill(PASSWORD)
     with page.expect_response(lambda r: r.url.endswith("/state") and r.status == 200):
         page.get_by_role("button", name="Log in").click()
@@ -215,7 +223,7 @@ def reject_pending(s, page, keys):
     s.control(false200=True)
 
     def rejected():
-        headers = {"Host": "mousehole.home.arpa", "Authorization": "Bearer fixture-token"}
+        headers = {"Host": MOUSEHOLE, "Authorization": "Bearer fixture-token"}
         status, _, body = request(s.address, "GET", "/state", headers=headers)
         assert status == 200
         update = json.loads(body)["lastMamContact"]["ipUpdate"]
@@ -226,7 +234,7 @@ def reject_pending(s, page, keys):
     assert stats["last_announce_timed_out"] and stats["next_announce_time"] > time.time()
     selected.unlink()
     until(lambda: "Recovery waits for accepted authorization" in s.status(), "rejection of pending work")
-    page.goto("http://" + s.address + "/seedbox/mam/")
+    page.goto("https://" + SEEDBOX + "/mam/")
     expect(page.get_by_role("heading", name="Authorization unconfirmed")).to_be_visible()
     expect(page.get_by_text("Authorization accepted")).to_have_count(0)
     assert "Waiting for permitted reannounce" not in s.status()
@@ -289,7 +297,7 @@ def recovery_checks(s, page):
     (s.sync / "selected").write_text(keys["edited"])
     (s.sync / "guarded").write_text(keys["guarded"])
     # Hold the edit-after-selection and edit-during-dispatch races independently.
-    page.goto("http://" + s.address + "/seedbox/web/")
+    page.goto("https://" + SEEDBOX + "/web/")
     s.configure(True)
     with ThreadPoolExecutor() as pool:
         def edit_during_dispatch():
@@ -309,7 +317,7 @@ def recovery_checks(s, page):
         page.get_by_role("button", name="Show sidebar menu").click()
         page.locator('[data-action="show-preferences-dialog"]').click()
         page.get_by_text("Network", exact=True).click()
-        with page.expect_response(lambda r: r.url.endswith("/seedbox/rpc") and r.request.post_data_json.get("method") == "session_set"):
+        with page.expect_response(lambda r: r.url.endswith("/rpc") and r.request.post_data_json.get("method") == "session_set"):
             page.locator("#default-trackers").fill(OTHER + "/ui-added/announce")
             page.locator("#default-trackers").press("Tab")
         until(lambda: len(s.torrent(keys["edited"])["tracker_stats"]) == 2, "stock UI second tier")
@@ -357,7 +365,7 @@ def recovery_checks(s, page):
     s.headers = {"Authorization": "Basic " + base64.b64encode(f"{rotated}:{PASSWORD}".encode()).decode()}
     until(lambda: s.torrent(keys["paused"]).get("status") == 0, "rotated daemon login")
     until(lambda: "Authorization accepted" in s.status(), "rotated status login")
-    assert request(s.address, "GET", "/seedbox/mam/", headers=old_headers)[0] == 401
+    assert request(s.address, "GET", "/mam/", headers=old_headers)[0] == 401
     assert s.compose("exec", "-T", "mam-recovery", "stat", "-c", "%a", "/run/seedbox-rpc/owner-username") == "400"
     s.compose("restart", "mam-recovery")
     until(lambda: "Monitoring" in s.status(), "worker RPC after owner rotation")
@@ -374,9 +382,7 @@ def main():
         s = Stack(Path(directory))
         cleanup.callback(s.compose, "down", "--volumes", "--remove-orphans")
         s.start()
-        with sync_playwright() as pw, pw.chromium.launch(channel="chrome", args=[
-            "--no-proxy-server", f"--host-resolver-rules=MAP mousehole.home.arpa:80 {s.address}",
-        ]) as browser:
+        with sync_playwright() as pw, pw.chromium.launch(channel="chrome", args=s.address.browser_args) as browser:
             page = browser.new_page(http_credentials={"username": USER, "password": PASSWORD})
             updater_checks(s, page)
             recovery_checks(s, page)

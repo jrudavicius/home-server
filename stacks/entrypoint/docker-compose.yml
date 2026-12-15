@@ -9,10 +9,25 @@ services:
       - --api.dashboard=true
       - --entrypoints.web.address=:80
       - --entrypoints.github-webhook.address=:9121
-      - --providers.file.filename=/etc/traefik/dynamic/dynamic.yml
+      - --entrypoints.private.address=:443
+      - --entrypoints.private.http.tls.certresolver=private
+      - --entrypoints.private.http.tls.domains[0].main=homewherever.duckdns.org
+      - --entrypoints.private.http.tls.domains[0].sans=*.homewherever.duckdns.org
+      - --certificatesresolvers.private.acme.storage=/acme/acme.json
+      - --certificatesresolvers.private.acme.dnschallenge.provider=duckdns
+      - --certificatesresolvers.private.acme.dnschallenge.resolvers=10.2.0.1:53
+      - --providers.file.directory=/etc/traefik/dynamic
       - --providers.file.watch=true
-      - --log.level=${TRAEFIK_LOG_LEVEL:-INFO}
+      # lego v4.19.2 can include the token-bearing update URL in an ACME
+      # error. Suppress those messages even on an attached Compose run.
+      - --log.level=FATAL
+    logging:
+      driver: none
+    dns: [10.2.0.1]
     environment:
+      DUCKDNS_TOKEN_FILE: /run/secrets/duckdns
+      DUCKDNS_SEQUENCE_INTERVAL: "120"
+      DUCKDNS_PROPAGATION_TIMEOUT: "300"
       TRAEFIK_DASHBOARD_HOST: ${TRAEFIK_DASHBOARD_HOST:-traefik.home.arpa}
       KOMODO_TRAEFIK_HOST: ${KOMODO_TRAEFIK_HOST:-komodo.home.arpa}
       PLEX_TRAEFIK_HOST: ${PLEX_TRAEFIK_HOST:-plex.home.arpa}
@@ -20,10 +35,23 @@ services:
       ENTRYPOINT_BLOCKED_HOST: ${ENTRYPOINT_BLOCKED_HOST:-transmission.home.arpa}
     ports:
       - "${TRAEFIK_HTTP_PORT:-80}:80"
+      - "${ENTRYPOINT_LAN_IP:?Set the Pi LAN IPv4 address}:443:443"
+      - "10.77.77.2:443:443"
     networks:
       - default
       - seedbox_ui
     volumes:
+      - type: bind
+        source: /srv/server/secrets/entrypoint/duckdns
+        target: /run/secrets/duckdns
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/server/config/entrypoint/acme
+        target: /acme
+        bind:
+          create_host_path: false
       - ./traefik/dynamic.yml:/etc/traefik/dynamic/dynamic.yml:ro
 
   landing-page:

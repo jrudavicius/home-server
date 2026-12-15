@@ -91,11 +91,11 @@ class Monitor:
             latest = f"<p>{escape(phase_label(phase))} for <code>{escape(key[:12])}</code> at {when}.</p>"
         return f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>MaM authorization</title>
-<main><a href="/">Home Server</a><h1>MaM authorization</h1><h2>{escape(v.title)}</h2>
+<main><a href="https://homewherever.duckdns.org/">Home Server</a><h1>MaM authorization</h1><h2>{escape(v.title)}</h2>
 <dl><dt>Last contact</dt><dd>{age}</dd><dt>Next scheduled contact</dt><dd>{scheduled}</dd>
 <dt>Reported exit</dt><dd>{escape(v.ip or "Unknown")}</dd><dt>Next action</dt><dd>{escape(v.action)}</dd></dl>
 <h2>Tracker announcements</h2><p>{escape(self.progress)}</p>{latest}<ul>{counts}</ul>
-<a href="http://mousehole.home.arpa/web/">Manage Mousehole cookie</a></main></html>""".encode()
+<a href="https://mousehole.homewherever.duckdns.org/web/">Manage Mousehole cookie</a></main></html>""".encode()
 
 
 def owner_authorization():
@@ -112,7 +112,7 @@ def serve(monitor):
             pass
 
         def do_GET(self):
-            if self.path != "/seedbox/mam/":
+            if self.path != "/mam/":
                 self.send_error(404)
                 return
             supplied = self.headers.get("Authorization", "").encode()

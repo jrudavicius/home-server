@@ -121,13 +121,16 @@ With the Mac Netcup VPN connected:
 | Service | Address |
 | --- | --- |
 | SSH | `manager@10.77.77.2` |
-| Landing page | `http://10.77.77.2/` |
+| Landing page | `https://homewherever.duckdns.org/` |
 | Komodo | `http://10.77.77.2:9120` |
-| Seedbox | `http://10.77.77.2/seedbox/` |
+| Seedbox | `https://seedbox.homewherever.duckdns.org/` |
+| Mousehole | `https://mousehole.homewherever.duckdns.org/web/` |
 | Grafana | `http://10.77.77.2:3000` |
 | Plex | `http://10.77.77.2:32400/web` |
 
-These HTTP connections travel inside WireGuard when using the VPN address.
+For these HTTPS names use [the Pi’s private DNS](../../stacks/entrypoint/README.md)
+at home and `DNS = 10.77.77.2` on the owner's Netcup profiles. Other HTTP
+connections to the VPN address travel inside WireGuard.
 Existing `*.home.arpa` names depend on the current home's DNS; the VPN itself
 does not configure those names. Additional personal devices need unique keys,
 addresses, gateway forwarding rules, and management allowlist entries.

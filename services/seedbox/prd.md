@@ -20,7 +20,7 @@ V1 serves one owner. The owner can find **Seedbox** on the Home Server landing p
 
 | Workflow | On the home network | Away from home |
 | --- | --- | --- |
-| Manage torrents | Open **Seedbox** at `/seedbox/` on the Home Server’s LAN address and sign in. | Connect to the owner’s private network and open `/seedbox/` on the Home Server’s private address. |
+| Manage torrents | Open **Seedbox** from `https://homewherever.duckdns.org/` and sign in. | Connect to the owner’s private network and use the same HTTPS addresses. |
 
 The VPN protects the Home Server’s torrent traffic in both cases. If VPN protection is unavailable, torrent traffic stays blocked until protection returns.
 
@@ -28,7 +28,7 @@ The VPN protects the Home Server’s torrent traffic in both cases. If VPN prote
 
 | ID | Requirement |
 | --- | --- |
-| ACCESS-01 | From any device with a browser, let the owner open **Seedbox** from the Home Server landing page and sign in at `/seedbox/` on the same host and port. Keep the browser under that path during use. Allow access on the home network. From outside the home, require a connection to the owner’s private network before sign-in. |
+| ACCESS-01 | From any device with a browser, let the owner open **Seedbox** from the Home Server landing page and sign in at `https://seedbox.homewherever.duckdns.org/`. Keep the stock UI, assets and RPC on that HTTPS origin. Allow access on the home network. From outside the home, require a connection to the owner’s private network before sign-in. |
 | ADD-01 | Accept a manually uploaded `.torrent` file from any tracker. In the client’s default view for that torrent, show its size, torrent ratio, current status, and other available details. |
 | SEED-01 | When a download finishes, keep seeding the downloaded content until the owner stops the torrent. |
 | PRIV-01 | Send all torrent traffic through the VPN, including peer traffic, tracker requests, and torrent-related DNS lookups. Block that traffic whenever VPN protection is unavailable. |
@@ -44,7 +44,7 @@ Use a torrent with an available seed so the download can complete. The scenarios
 
 | ID | Requirement | Scenario and pass condition |
 | --- | --- | --- |
-| AC-ACCESS-01 | ACCESS-01 | Use a computer on the home network and a phone on home Wi-Fi with the remote-access tunnel disconnected on both. Open **Seedbox** from the landing page. Verify the torrent list requires sign-in, then sign in and refresh it. The address must stay on the landing page’s host and port under `/seedbox/`. Repeat from away over the owner’s private network. While away and still signed in, disconnect the private connection. The sign-in page must be unreachable and a fresh network request for the torrent list must fail. |
+| AC-ACCESS-01 | ACCESS-01 | Use a computer on the home network and a phone on home Wi-Fi with the remote-access tunnel disconnected on both. Open **Seedbox** from the landing page. Verify the torrent list requires sign-in, then sign in and refresh it. Require a trusted certificate for the landing page and the dedicated Seedbox host. After following the card, sign-in and refresh must stay on `https://seedbox.homewherever.duckdns.org`. Verify legacy HTTP paths cannot display a login, list or RPC response. Repeat from away over the owner’s private network. While away and still signed in, disconnect the private connection. The sign-in page must be unreachable and a fresh network request for the torrent list must fail. |
 | AC-ADD-01 | ADD-01 | Upload a `.torrent` file from a tracker the owner chooses and start the download. In the selected torrent’s default built-in view, read its size, native torrent ratio, current status, and other available details. Observe the status change from downloading to seeding. During a partial download and again while seeding, the displayed ratio must match the client’s reported per-torrent ratio at the displayed precision. A matching zero passes for this transfer. |
 | AC-SEED-01 | SEED-01 | Add a new torrent using the normal defaults. Verify that neither a ratio limit nor an idle-time limit will stop seeding. Once the download finishes, verify that the downloaded content remains in the completed directory and the torrent keeps seeding. Stop the torrent and confirm that seeding stops. |
 | AC-PRIV-01 | PRIV-01 | During a protected transfer, verify that peer traffic, tracker requests, and torrent-related DNS lookups use the VPN. Begin observing the ordinary uplink before starting the Seedbox with the VPN unavailable. In a separate run, begin observing before interrupting the VPN during an active transfer. Keep observing continuously until protection returns in each run. During each outage, trigger and confirm a peer connection attempt, a tracker request, and a fresh, uncached torrent-related DNS lookup from the Seedbox. No direct torrent traffic may appear on the ordinary uplink at any point in either run. |

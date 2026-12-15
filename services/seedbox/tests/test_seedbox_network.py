@@ -168,12 +168,40 @@ class SeedboxNetworking(unittest.TestCase):
         for scope in ("all", "default"):
             self.assertEqual(self.client["sysctls"][f"net.ipv6.conf.{scope}.disable_ipv6"], "1")
 
-    def test_only_the_landing_page_listener_is_published_for_browser_access(self):
-        self.assertEqual([(p["target"], p["published"]) for p in self.proxy["ports"]], [(80, "80")])
+    def test_private_https_has_no_wildcard_binding_or_raw_client_port(self):
+        proxy = compose_config("stacks/entrypoint", ENTRYPOINT_LAN_IP="192.168.9.8")["services"]["reverse-proxy"]
+        self.assertEqual({(p.get("host_ip"), p["target"], p["published"]) for p in proxy["ports"]},
+                         {(None, 80, "80"), ("192.168.9.8", 443, "443"), ("10.77.77.2", 443, "443")})
         for config in (self.media, self.entrypoint, self.seedbox):
             for settings in config["services"].values():
                 for port in settings.get("ports", []):
                     self.assertNotEqual(str(port.get("published")), "9091")
+
+    def test_only_proxy_can_request_certificates(self):
+        proxy = self.proxy
+        self.assertEqual(proxy["dns"], ["10.2.0.1"])
+        self.assertNotIn("DUCKDNS_TOKEN", proxy["environment"])
+        token = proxy["environment"]["DUCKDNS_TOKEN_FILE"]
+        mounts = {m["target"]: m for m in proxy["volumes"]}
+        self.assertTrue(mounts[token]["read_only"])
+        self.assertFalse(mounts[token]["bind"]["create_host_path"])
+        self.assertFalse(mounts["/acme"]["bind"]["create_host_path"])
+        self.assertEqual(proxy["logging"]["driver"], "none")
+        flags = proxy["command"]
+        self.assertIn("--log.level=FATAL", flags)
+        self.assertIn("--certificatesresolvers.private.acme.dnschallenge.provider=duckdns", flags)
+        self.assertIn("--entrypoints.private.http.tls.domains[0].main=homewherever.duckdns.org", flags)
+        self.assertIn("--entrypoints.private.http.tls.domains[0].sans=*.homewherever.duckdns.org", flags)
+        for service in [self.entrypoint["services"]["landing-page"], *self.seedbox["services"].values()]:
+            self.assertNotIn("DUCKDNS", json.dumps(service))
+            self.assertFalse({m["source"] for m in service.get("volumes", [])} &
+                             {mounts[token]["source"], mounts["/acme"]["source"]})
+
+    def test_mousehole_only_accepts_its_private_https_origin(self):
+        env = self.seedbox["services"]["mousehole"]["environment"]
+        self.assertEqual(env["MOUSEHOLE_ALLOWED_ORIGINS"], "https://mousehole.homewherever.duckdns.org")
+        self.assertEqual(set(env["MOUSEHOLE_ALLOWED_HOSTS"].split(",")),
+                         {"mousehole.homewherever.duckdns.org", "localhost:5010", "mousehole:5010"})
 
     def test_plex_remains_on_ordinary_network(self):
         plex = self.media["services"]["streaming-server"]

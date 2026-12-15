@@ -58,7 +58,10 @@ def main():
             },
             'proxy': {
                 'image': production['reverse-proxy']['image'],
-                'command': production['reverse-proxy']['command'],
+                # No ACME registration or DNS provider in the local webhook fixture.
+                'command': [arg for arg in production['reverse-proxy']['command']
+                            if 'certresolver' not in arg and 'acme' not in arg and 'http.tls.domains' not in arg]
+                           + ['--entrypoints.private.http.tls=true'],
                 'ports': ['127.0.0.1::9121'],
                 'volumes': [str(entrypoint / 'traefik/dynamic.yml') + ':/etc/traefik/dynamic/dynamic.yml:ro'],
             },
@@ -126,6 +129,9 @@ def main():
                     # The rollback Traefik listener also receives the private router definitions.
                     for path in ("/seedbox/mam/", "/web/", "/state", "/health", "/metrics"):
                         assert status(base, "GET", path, "mousehole.home.arpa") == 404
+                    for label in ("", "seedbox.", "mousehole.", "drive."):
+                        for path in ("/", "/mam/", "/rpc", "/web/", "/state"):
+                            assert status(base, "GET", path, label + "homewherever.duckdns.org") == 404
                 assert status(base, 'POST', allowed) == 204
                 print(service + ': exact GitHub POST succeeds; other methods, paths and traversal are blocked.')
             plaintext = 'http://' + run('port', 'gateway', '8081')

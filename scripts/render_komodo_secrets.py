@@ -1,6 +1,7 @@
 """Render Core secrets from the bootstrap container's environment, never logging values."""
 
 import argparse
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ REQUIRED = (
     "GRAFANA_ADMIN_PASSWORD",
     "TORRENT_CLIENT_USERNAME",
 )
-OPTIONAL = ("NGROK_AUTHTOKEN", "PLEX_CLAIM", "GRAFANA_DISCORD_WEBHOOK_URL")
+OPTIONAL = ("ENTRYPOINT_LAN_IP", "NGROK_AUTHTOKEN", "PLEX_CLAIM", "GRAFANA_DISCORD_WEBHOOK_URL")
 # Native Alerter URLs are interpolated directly, not written to a Stack .env.
 RAW_OPTIONAL = ("KOMODO_DISCORD_WEBHOOK_URL",)
 
@@ -22,6 +23,18 @@ def core_config(environment):
     missing = [name for name in REQUIRED if not environment.get(name, "").strip()]
     if missing:
         raise ValueError("Set nonempty bootstrap values for: " + ", ".join(missing))
+
+    # Keep the location-specific address out of Git. Core can still start
+    # without it for recovery, but the entrypoint stack requires it.
+    address = environment.get("ENTRYPOINT_LAN_IP")
+    if address:
+        try:
+            ip = ipaddress.IPv4Address(address)
+        except ValueError:
+            raise ValueError("ENTRYPOINT_LAN_IP must be a private LAN IPv4 address") from None
+        if not any(ip in ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")) or (
+                ip in ipaddress.ip_network("10.77.77.0/24") or ip in ipaddress.ip_network("10.2.0.0/24")):
+            raise ValueError("ENTRYPOINT_LAN_IP must be a LAN address outside the tunnels")
 
     secrets = {}
     for name in REQUIRED + OPTIONAL + RAW_OPTIONAL:

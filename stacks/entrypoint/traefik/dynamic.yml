@@ -34,44 +34,49 @@ http:
       priority: 20
       service: log-dashboard
 
-    mam-status:
-      rule: 'Path(`/seedbox/mam/`) && !Host(`transmission.home.arpa`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`)'
+    # Keep the former HTTP landing-page bookmark useful without offering
+    # either login over HTTP. Retired torrent paths receive no redirect.
+    home-bookmark:
+      rule: 'Path(`/`) && (HostRegexp(`^[0-9.]+$`) || Host(`homewherever.duckdns.org`)) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`)'
       entryPoints: [web]
-      priority: 40
+      middlewares: [home-https]
+      service: noop@internal
+
+    landing-page:
+      rule: 'Host(`homewherever.duckdns.org`) && Path(`/`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`)'
+      entryPoints: [private]
+      service: landing-page
+
+    mam-status:
+      rule: 'Host(`seedbox.homewherever.duckdns.org`) && Path(`/mam/`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`)'
+      entryPoints: [private]
       service: mam-status
 
     mousehole:
       # v0.6.0 uses absolute /web assets and root-relative API requests.
-      rule: 'Host(`mousehole.home.arpa`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`) && (Path(`/`) || PathPrefix(`/web/`) || Path(`/state`) || Path(`/events`) || Path(`/config`) || Path(`/login`) || Path(`/logout`) || Path(`/updates`) || Path(`/cookie`))'
-      entryPoints: [web]
-      priority: 40
+      rule: 'Host(`mousehole.homewherever.duckdns.org`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`) && (Path(`/`) || PathPrefix(`/web/`) || Path(`/state`) || Path(`/events`) || Path(`/config`) || Path(`/login`) || Path(`/logout`) || Path(`/updates`) || Path(`/cookie`))'
+      entryPoints: [private]
       service: mousehole
 
     seedbox:
-      rule: 'PathPrefix(`/seedbox/`) && !Host(`transmission.home.arpa`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`)'
-      entryPoints:
-        - web
-      priority: 10
+      rule: 'Host(`seedbox.homewherever.duckdns.org`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`) && (Path(`/`) || Path(`/web`) || PathPrefix(`/web/`) || Path(`/rpc`))'
+      entryPoints: [private]
       middlewares: [seedbox-web, seedbox-path]
       service: seedbox
 
-    landing-page:
-      rule: 'PathPrefix(`/`) && !Host(`transmission.home.arpa`) && !Host(`{{ env "ENTRYPOINT_BLOCKED_HOST" | default "transmission.home.arpa" }}`)'
-      entryPoints:
-        - web
-      priority: 1
-      service: landing-page
-
   middlewares:
+    home-https:
+      redirectRegex:
+        regex: '^http://[^/]+/.*$'
+        replacement: 'https://homewherever.duckdns.org/'
     # The stock client resolves assets from web/ and its RPC endpoint at ../rpc.
     seedbox-web:
       redirectRegex:
-        regex: '^(https?://[^/]+/seedbox/)(web)?(\?.*)?$'
-        replacement: '${1}web/${3}'
+        regex: '^https://[^/]+/(web)?(\?.*)?$'
+        replacement: 'https://seedbox.homewherever.duckdns.org/web/${2}'
     seedbox-path:
-      replacePathRegex:
-        regex: '^/seedbox/'
-        replacement: '/transmission/'
+      addPrefix:
+        prefix: /transmission
 
   services:
     control-plane:
@@ -108,3 +113,9 @@ http:
       loadBalancer:
         servers:
           - url: "http://entrypoint-landing-page:80"
+
+tls:
+  options:
+    default:
+      sniStrict: true
+      minVersion: VersionTLS12

@@ -94,6 +94,7 @@ def check(tmp, cleanup):
                              .replace("NETCUP_PUBLIC_IPV4", "127.0.0.1").replace("10.77.77.4/", PHONE + "/"))
     phone_config = configparser.ConfigParser()
     phone_config.read(phone_profile)
+    assert phone_config["Interface"]["DNS"] == "10.77.77.2"
     assert phone_config["Peer"]["AllowedIPs"] == "10.77.77.2/32"
     configure(underlay, phone, "wg0", phone_config["Interface"]["Address"],
               run("wg-quick", "strip", str(phone_profile)), [phone_config["Peer"]["AllowedIPs"]])

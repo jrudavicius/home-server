@@ -247,7 +247,7 @@ manual testing of the entrypoint stack:
 ```env
 TRAEFIK_HTTP_PORT=80
 TRAEFIK_DASHBOARD_HOST=traefik.home.arpa
-TRAEFIK_LOG_LEVEL=INFO
+ENTRYPOINT_LAN_IP=127.0.0.1  # Test binding only. Use the Pi LAN IPv4 for deployment.
 
 ENTRYPOINT_TITLE=Home Server
 ENTRYPOINT_SUBTITLE=Raspberry Pi services
@@ -299,9 +299,12 @@ NGROK_INSPECT_PORT=4040
 NGROK_DOCKER_NETWORK=portainer_network
 ```
 
-Traefik listens on `TRAEFIK_HTTP_PORT`. The landing page links to services using
-the current browser hostname. **Seedbox** uses `/seedbox/` on the same port.
-The other cards use each service’s configured port or URL.
+[Provision private HTTPS and DNS](stacks/entrypoint/README.md) before deploying
+`entrypoint`. Traefik serves the Home Server, Seedbox and Mousehole on their
+private HTTPS names. Set `ENTRYPOINT_LAN_IP` in the Pi's bootstrap file for
+Komodo or in the entrypoint environment for manual Compose. The remaining
+management and media cards use their existing HTTP ports or configured URLs.
+`TRAEFIK_HTTP_PORT` still serves the separate private management routes.
 
 Traefik also supports hostname routes. Point the hostnames in
 `TRAEFIK_DASHBOARD_HOST`, `KOMODO_TRAEFIK_HOST`, `GRAFANA_TRAEFIK_HOST`
@@ -799,8 +802,8 @@ IPv6 is disabled in the container and external IPv6 is blocked by the host
 guard; DNS uses Proton's tunnel resolver.
 
 The torrent client also joins the internal `seedbox_ui` bridge, where Traefik
-connects to `seedbox-torrent-client:9091`. The browser uses `/seedbox/` on
-the private landing-page listener. The torrent client
+connects to `seedbox-torrent-client:9091`. The browser uses
+`https://seedbox.homewherever.duckdns.org/` on the private HTTPS listener. The torrent client
 never joins the ordinary `portainer_network`. The Pi, Plex, ngrok, Komodo, and
 other Pi services also use Proton. If Proton fails, their internet access stops
 while local access and the separate `wg-netcup` management tunnel remain

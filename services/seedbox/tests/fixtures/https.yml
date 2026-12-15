@@ -1,0 +1,21 @@
+# Last overlay in the disposable browser suites. No account, external
+# certificate resolver, production state, DNS token or host-wide listener.
+services:
+  reverse-proxy:
+    ports: !override ["127.0.0.1::80", "127.0.0.1::443"]
+    command:
+      - --api.dashboard=true
+      - --entrypoints.web.address=:80
+      - --entrypoints.private.address=:443
+      - --entrypoints.private.http.tls=true
+      - --entrypoints.github-webhook.address=:9121
+      - --providers.file.directory=/etc/traefik/dynamic
+    dns: !reset []
+    environment:
+      DUCKDNS_TOKEN_FILE: !reset null
+    logging:
+      driver: local
+    volumes: !override
+      - ../../stacks/entrypoint/traefik/dynamic.yml:/etc/traefik/dynamic/dynamic.yml:ro
+      - ${HTTPS_FIXTURE_DIR:?}/tls.yml:/etc/traefik/dynamic/tls.yml:ro
+      - ${HTTPS_FIXTURE_DIR:?}:/fixture-tls:ro

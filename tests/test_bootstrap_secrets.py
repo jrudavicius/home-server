@@ -95,6 +95,13 @@ class BootstrapSecretsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "TORRENT_CLIENT_USERNAME"):
             bootstrap.core_config(values)
 
+    def test_entrypoint_binding_rejects_non_lan_addresses(self):
+        for addr in ("0.0.0.0", "127.0.0.1", "2001:db8::1", "203.0.113.1", "10.77.77.2", "invalid"):
+            with self.subTest(addr=addr), self.assertRaisesRegex(ValueError, "ENTRYPOINT_LAN_IP"):
+                bootstrap.core_config(dict(self.values, ENTRYPOINT_LAN_IP=addr))
+        config = bootstrap.core_config(dict(self.values, ENTRYPOINT_LAN_IP="192.168.9.8"))
+        self.assertEqual(json.loads(config["secrets"]["ENTRYPOINT_LAN_IP"]), "192.168.9.8")
+
     def test_native_alerter_url_is_preserved_without_stack_env_quoting(self):
         url = "https://example.invalid/api/webhooks/fixture/literal$token?wait=true"
         values = dict(self.values, KOMODO_DISCORD_WEBHOOK_URL=url)

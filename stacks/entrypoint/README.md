@@ -1,0 +1,150 @@
+# Private HTTPS
+
+| URL | Private destination |
+| --- | --- |
+| `https://homewherever.duckdns.org/` | Landing page |
+| `https://seedbox.homewherever.duckdns.org/` | Stock UI at `/web/`, guarded RPC at `/rpc` |
+| `https://seedbox.homewherever.duckdns.org/mam/` | Authenticated MaM status |
+| `https://mousehole.homewherever.duckdns.org/web/` | Mousehole dashboard with its own login |
+
+The Pi answers these three names on home Wi-Fi and Netcup. Keep the public A
+and AAAA records empty. Do not run a dynamic IP updater or open router ports.
+The dedicated Duck DNS registration covers the three names. Reserve
+`drive.homewherever.duckdns.org` for [Personal Drive](../../docs/personal-drive-v1-technical-design.md#private-access-and-the-drive-name).
+There is no Drive DNS answer or router in this rollout. The public GitHub
+webhook stays on its separate Netcup listener.
+
+## Before cutover
+
+Arrange the window in [#28](https://github.com/jrudavicius/home-server/issues/28).
+Keep automated deployment paused. Save the current stack revisions, Core
+configuration, private DNS files and dashboard settings in restricted storage.
+Verify independent SSH sessions on both networks and a way to undo the change
+from the Pi. Confirm both private addresses belong to the Pi, TCP 443 is free,
+the host guard is active and traffic to `10.2.0.1` uses `wg-proton`.
+The procedure needs no change to the shared VPN or peer forwarding.
+
+Set `ENTRYPOINT_LAN_IP` to the current LAN IPv4 in the private bootstrap
+environment for Komodo, or in this stack's `.env` for manual Compose.
+The example's loopback address is for local tests. On moving networks, update
+the binding and DNS together. For Komodo, render the Core configuration with
+the reviewed secret-bootstrap service and restart only Core. Keep the deployed
+database and OpenBao overlay intact. Verify the resulting entrypoint environment
+before deployment. The LAN binding is mandatory for the proxy, optional for
+standalone recovery of Core.
+
+## Certificate preparation
+
+One Traefik resolver requests the base name and `*.homewherever.duckdns.org`
+on the same order. A [wildcard covers one label](https://www.rfc-editor.org/rfc/rfc9525.html#section-6.3).
+[Duck DNS shares a TXT record](https://www.duckdns.org/spec.jsp) across the names.
+The pinned [lego provider](https://github.com/go-acme/lego/blob/v4.19.2/providers/dns/duckdns/duckdns.go)
+runs challenges sequentially. Run only one issuer at a time. The proxy uses
+Proton DNS directly for public validation, independent of the private records.
+The base name and wildcard appear in public certificate logs.
+
+On the Pi, provision restricted directories and a new token file from a
+trusted terminal. The token can change all records in the dedicated account.
+Keep a recovery copy off the Pi. Never put its value in Git, an environment
+file, a shell command, or a ticket. Skip the creation step for existing files.
+
+```sh
+sudo install -d -m 0700 /srv/server/secrets/entrypoint /srv/server/config/entrypoint/acme
+sudo python3 -I -B -c '
+import getpass, os, sys, warnings
+warnings.simplefilter("error", getpass.GetPassWarning)
+os.umask(0o077)
+if not sys.stdin.isatty():
+    sys.exit("Use an interactive terminal")
+value = getpass.getpass("Duck DNS token (hidden): ").strip()
+if not value or any(c.isspace() for c in value):
+    sys.exit("Invalid input")
+with open("/srv/server/secrets/entrypoint/duckdns", "x") as output:
+    output.write(value)
+'
+```
+
+Verify the root-owned token is mode `0600` and mounted read-only. Protect
+`/srv/server/config/entrypoint/acme/acme.json` the same way. Traefik creates
+the file on first use. Never print its contents. Recreate the proxy after
+atomic token replacement. The [pinned Duck DNS client](https://github.com/go-acme/lego/blob/v4.19.2/providers/dns/duckdns/internal/client.go#L52-L76)
+can include a token in error text, so the proxy suppresses nonfatal logs
+and Docker log collection. Check certificate validity directly.
+
+For the first issuance, test the exact names against [Let's Encrypt staging](https://letsencrypt.org/docs/staging-environment/)
+before the production switch. From this directory use a private `.env` and
+the reviewed image. On an existing installation with the external networks
+present, the following one-off proxy only publishes a loopback port. It has a
+separate certificate store. Do not enter credentials on the staging site.
+
+```sh
+docker compose run --rm --no-deps -p 127.0.0.1:18443:443 reverse-proxy \
+  --log.level=FATAL --entrypoints.private.address=:443 \
+  --entrypoints.web.address=:80 --entrypoints.github-webhook.address=:9121 \
+  --providers.file.directory=/etc/traefik/dynamic \
+  --entrypoints.private.http.tls.certresolver=staging \
+  '--entrypoints.private.http.tls.domains[0].main=homewherever.duckdns.org' \
+  '--entrypoints.private.http.tls.domains[0].sans=*.homewherever.duckdns.org' \
+  --certificatesresolvers.staging.acme.storage=/acme/staging.json \
+  --certificatesresolvers.staging.acme.dnschallenge.provider=duckdns \
+  --certificatesresolvers.staging.acme.dnschallenge.resolvers=10.2.0.1:53 \
+  --certificatesresolvers.staging.acme.caserver=https://acme-staging-v02.api.letsencrypt.org/directory
+```
+
+Allow for DNS propagation. In another Pi terminal use
+`openssl s_client -connect 127.0.0.1:18443 -servername homewherever.duckdns.org </dev/null 2>/dev/null | openssl x509 -noout -issuer -dates -ext subjectAltName`.
+Check for the staging issuer and both names. Stop the one-off proxy and
+confirm it is gone before production issuance. If issuance fails, check
+the clock, file modes, outbound DNS and provider availability. Keep the
+token out of diagnostics and propagation checks enabled.
+
+## DNS and deployment
+
+The existing `seedbox-private-dns.service` uses dnsmasq with `bind-dynamic`,
+`localise-queries`, `no-hosts`, `addn-hosts=/etc/seedbox-private-dns/hosts`,
+`no-resolv` and `server=10.2.0.1`. Keep its LAN and Netcup listener bounds,
+firewall restrictions and local `home.arpa` zone. Inspect the saved files
+before replacing the old two Mousehole rows. Use exactly these rows after
+substituting the real LAN address. Keep unrelated entries intact.
+
+```text
+<LAN-IPv4> homewherever.duckdns.org seedbox.homewherever.duckdns.org mousehole.homewherever.duckdns.org
+10.77.77.2 homewherever.duckdns.org seedbox.homewherever.duckdns.org mousehole.homewherever.duckdns.org
+```
+
+Add `local=/homewherever.duckdns.org/` to `/etc/seedbox-private-dns/dnsmasq.conf`
+to keep other queries in the zone local. Check with
+`sudo /usr/sbin/dnsmasq --test --conf-file=/etc/seedbox-private-dns/dnsmasq.conf`
+and restart only `seedbox-private-dns.service`. This briefly interrupts DNS
+for opted-in clients. Verify UDP and TCP answers on each network from its own
+client. Use only the Pi’s LAN resolver on the home network, and `10.77.77.2`
+in the owner’s Netcup profiles. General DNS on these clients depends on Proton.
+Do not change router DHCP. Confirm public answers remain empty independently.
+
+Sync the reviewed resources. Check the planned service changes. Shared
+Komodo inputs can mark unrelated stacks for redeployment. Target `entrypoint`
+first and verify the HTTPS listener, then have the owner deploy `seedbox`
+with the same mounts and credentials. This can briefly interrupt the proxy,
+transfers and updater. Keep the current torrent profile, downloaded content,
+Mousehole state and recovery database. The owner handles all live MaM activity.
+
+## Verification and rollback
+
+- From each private network verify all three names with the system trust store.
+  For each hostname run `openssl s_client -verify_return_error -verify_hostname "$name" -connect "$name:443" -servername "$name" </dev/null`.
+  Require a trusted chain and a matching certificate. Record issuer, serial
+  and expiry. Check again after automatic renewal for a new serial, a later
+  expiry and continued empty public A/AAAA. An initial issue is not a renewal.
+- Follow the [device tests](../../services/seedbox/README.md#live-checks-for-28)
+  with the Mac and iPhone. Use a fresh Safari tab with Private Relay enabled
+  and verify styles and fresh state. Do not bypass a certificate warning.
+  Check the retired HTTP and direct routes, wrong service names, the
+  webhook restriction and access loss when Netcup disconnects away.
+  The other landing-page cards keep their existing HTTP destinations.
+- If checks fail, pause rollout. Restore the saved entrypoint and Seedbox
+  revisions together with their previous Core settings, DNS files and
+  dashboard origin. The owner coordinates any Mousehole restart. Reload the
+  private resolver, check SSH, private routing, seeding and the peer lease.
+  A rollback to HTTP removes browser encryption. Avoid entering passwords
+  over HTTP. Preserve the certificate store for retry and the original #28
+  evidence. Leave public DNS addresses empty and keep the VPN guard active.

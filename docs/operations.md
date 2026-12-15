@@ -172,7 +172,7 @@ python3 -m unittest discover -s services/seedbox/tests -v
 python3 services/seedbox/tests/smoke_mam.py
 ```
 
-For both Seedbox browser suites, install the Playwright and torf versions in the CI workflow and use its Chrome browser channel. Run `python3 services/seedbox/tests/smoke_seedbox_access.py`. It starts the current independent media stack and a new Seedbox profile with disposable volumes and loopback-only browser ports. It verifies anonymous access is denied, the authenticated torrent list starts empty, browser upload and inspection work, completed files keep seeding after restart with matching checksums, and Plex stays available while the torrent client is stopped and restarted. No previous release checkout or pre-v1 configuration is needed.
+Both suites generate an ephemeral certificate with OpenSSL, point the three HTTPS names at loopback and exclude external certificate requests. For both Seedbox browser suites, install the Playwright and torf versions in the CI workflow and use its Chrome browser channel. Run `python3 services/seedbox/tests/smoke_seedbox_access.py`. It starts the current independent media stack and a new Seedbox profile with disposable volumes and loopback-only browser ports. It verifies anonymous access is denied, the authenticated torrent list starts empty, browser upload and inspection work, completed files keep seeding after restart with matching checksums, and Plex stays available while the torrent client is stopped and restarted. No previous release checkout or pre-v1 configuration is needed.
 
 The Komodo push webhook can deploy as soon as `main` advances. The
 [main branch ruleset](../.github/rulesets/main.json) requires a pull request,
