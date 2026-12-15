@@ -184,8 +184,10 @@ class SeedboxNetworking(unittest.TestCase):
         token = proxy["environment"]["DUCKDNS_TOKEN_FILE"]
         mounts = {m["target"]: m for m in proxy["volumes"]}
         self.assertTrue(mounts[token]["read_only"])
-        self.assertFalse(mounts[token]["bind"]["create_host_path"])
-        self.assertFalse(mounts["/acme"]["bind"]["create_host_path"])
+        # Compose versions differ on whether false fields are omitted from JSON.
+        for target in (token, "/acme"):
+            self.assertEqual(mounts[target]["type"], "bind")
+            self.assertFalse(mounts[target].get("bind", {}).get("create_host_path"))
         self.assertEqual(proxy["logging"]["driver"], "none")
         flags = proxy["command"]
         self.assertIn("--log.level=FATAL", flags)
