@@ -224,12 +224,18 @@ def check_blocked_routes(address, headers, plaintext):
             assert_denied(conn, host, paths, headers)
 
     with closing(http.client.HTTPConnection(plaintext, timeout=5)) as conn:
-        for host in (HOME, SEEDBOX, MOUSEHOLE, "mousehole.home.arpa", "transmission.home.arpa", BLOCKED_HOST):
-            assert_denied(conn, host, (*retired, *private, *(() if host == HOME else ("/",))), headers)
-        conn.request("GET", "/")
-        response = conn.getresponse()
-        response.read()
-        assert response.status in (301, 302) and response.getheader("Location") == f"https://{HOME}/"
+        # Old LAN and Netcup bookmarks change the Host header only. Stay on loopback.
+        bookmarks = (HOME, "192.168.9.8", "10.77.77.2", plaintext)
+        for host in bookmarks:
+            assert_denied(conn, host, (*retired, *private), headers)
+        for host in (SEEDBOX, MOUSEHOLE, "mousehole.home.arpa", "transmission.home.arpa", BLOCKED_HOST):
+            assert_denied(conn, host, ("/", *retired, *private), headers)
+
+        for host in bookmarks:
+            conn.request("GET", "/", headers={"Host": host})
+            response = conn.getresponse()
+            response.read()
+            assert response.status in (301, 302) and response.getheader("Location") == f"https://{HOME}/", host
         conn.request("GET", "/dashboard/")
         response = conn.getresponse()
         assert response.status == 200 and b"Traefik" in response.read()
