@@ -2,7 +2,7 @@
 """Exercise a fresh Seedbox through its production proxy and stock torrent client UI."""
 
 import base64
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import http.client
 import json
 import os
@@ -181,8 +181,35 @@ def check_access(address, username, password, plex_address, plaintext):
     check_blocked_routes(address, headers, plaintext)
 
 
-def check_blocked_routes(address, headers, plaintext):
+def assert_denied(conn, host, paths, headers):
     # Use synthetic valid credentials and do not follow redirects.
+    for path in paths:
+        conn.request("POST" if path.endswith("rpc") else "GET", path, headers={**headers, "Host": host})
+        response = conn.getresponse()
+        response.read()
+        assert response.status == 404 and response.getheader("Location") is None, (host, path, response.status)
+
+
+def check_blocked_seedbox(address, headers):
+    # A proxy still loading its routers could return 404 for every request.
+    for _ in range(60):
+        try:
+            with closing(address.connection(HOME)) as conn:
+                conn.request("GET", "/")
+                response = conn.getresponse()
+                if response.status == 200 and b"MaM authorization" in response.read():
+                    break
+        except (OSError, http.client.HTTPException):
+            pass
+        time.sleep(0.5)
+    else:
+        raise AssertionError("The landing page never loaded after changing the blocked hostname")
+
+    with closing(address.connection(SEEDBOX)) as conn:
+        assert_denied(conn, SEEDBOX, ("/", "/web", "/web/", "/rpc", "/mam/"), headers)
+
+
+def check_blocked_routes(address, headers, plaintext):
     retired = ("/transmission/", "/transmission/web/", "/transmission/rpc",
                "/seedbox/", "/seedbox/web/", "/seedbox/rpc", "/seedbox/mam/")
     private = ("/web/", "/rpc", "/mam/", "/state", "/cookie")
@@ -193,24 +220,12 @@ def check_blocked_routes(address, headers, plaintext):
         ("drive." + HOME, ("/", *private)),
         ("unknown." + HOME, ("/", *private)),
     ):
-        conn = address.connection(host)
-        try:
-            for path in paths:
-                conn.request("POST" if path.endswith("rpc") else "GET", path, headers=headers)
-                response = conn.getresponse()
-                response.read()
-                assert response.status == 404 and not response.getheader("Location"), (host, path, response.status)
-        finally:
-            conn.close()
+        with closing(address.connection(host)) as conn:
+            assert_denied(conn, host, paths, headers)
 
-    conn = http.client.HTTPConnection(plaintext, timeout=5)
-    try:
+    with closing(http.client.HTTPConnection(plaintext, timeout=5)) as conn:
         for host in (HOME, SEEDBOX, MOUSEHOLE, "mousehole.home.arpa", "transmission.home.arpa", BLOCKED_HOST):
-            for path in (*retired, *private, *(() if host == HOME else ("/",))):
-                conn.request("POST" if path.endswith("rpc") else "GET", path, headers={"Host": host})
-                response = conn.getresponse()
-                response.read()
-                assert response.status == 404 and not response.getheader("Location"), (host, path, response.status)
+            assert_denied(conn, host, (*retired, *private, *(() if host == HOME else ("/",))), headers)
         conn.request("GET", "/")
         response = conn.getresponse()
         response.read()
@@ -218,8 +233,6 @@ def check_blocked_routes(address, headers, plaintext):
         conn.request("GET", "/dashboard/")
         response = conn.getresponse()
         assert response.status == 200 and b"Traefik" in response.read()
-    finally:
-        conn.close()
 
 
 def seed(compose, env, name):
@@ -329,6 +342,10 @@ def main():
         headers = check_owner_login(address, project, password, before[0])
         check_blocked_routes(address, headers, plaintext)
         check_plex()
+        # This exact origin and login just succeeded. Only the proxy policy changes.
+        env["ENTRYPOINT_BLOCKED_HOST"] = SEEDBOX
+        run(*client, "up", "-d", "--no-deps", "--wait", "--wait-timeout", "60", "reverse-proxy")
+        check_blocked_seedbox(PrivateHTTPS(run(*client, "port", "reverse-proxy", "443"), env), headers)
         print("Fresh authenticated browser upload and inspection passed. Completed files kept seeding "
               "with matching checksums after restart; Plex stayed available independently.")
 
