@@ -138,8 +138,12 @@ be interrupted briefly. The owner handles all live MaM activity.
   Shared TOML inputs can mark unrelated stacks for redeployment. Deploy
   `entrypoint` first, verify the HTTPS listener, then have the owner deploy
   `seedbox`. Include `landing-page` and `mam-recovery` in their respective stacks.
-- **Manual Compose.** From the reviewed checkout deploy the full `entrypoint`
-  project, verify HTTPS, then have the owner run `docker compose up -d` in
+- **Manual Compose.** From the reviewed repository root run
+  `python3 scripts/deploy_entrypoint.py --deploy`. Without `--deploy` it
+  only checks the rendered bindings. This command applies the same LAN
+  address check as Komodo, including any shell override of the private
+  `.env` file. A direct `docker compose up` skips the check.
+  Verify HTTPS, then have the owner run `docker compose up -d` in
   `services/seedbox` with the existing mounts and credentials.
 
 After an upgrade compare the two container IDs with the saved IDs. Stop if

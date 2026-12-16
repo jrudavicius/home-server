@@ -96,11 +96,30 @@ class BootstrapSecretsTests(unittest.TestCase):
             bootstrap.core_config(values)
 
     def test_entrypoint_binding_rejects_non_lan_addresses(self):
-        for addr in ("0.0.0.0", "127.0.0.1", "2001:db8::1", "203.0.113.1", "10.77.77.2", "invalid"):
+        for addr in ("0.0.0.0", "127.0.0.1", "2001:db8::1", "203.0.113.1", "10.77.77.2", "10.2.0.1", "invalid"):
             with self.subTest(addr=addr), self.assertRaisesRegex(ValueError, "ENTRYPOINT_LAN_IP"):
                 bootstrap.core_config(dict(self.values, ENTRYPOINT_LAN_IP=addr))
         config = bootstrap.core_config(dict(self.values, ENTRYPOINT_LAN_IP="192.168.9.8"))
         self.assertEqual(json.loads(config["secrets"]["ENTRYPOINT_LAN_IP"]), "192.168.9.8")
+
+    def test_manual_entrypoint_checks_the_effective_compose_binding(self):
+        env_file = self.folder / "entrypoint.env"
+        command = [sys.executable, str(SCRIPT.with_name("deploy_entrypoint.py")), "--env-file", str(env_file)]
+        env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR") if k in os.environ}
+
+        def preflight(value, **overrides):
+            env_file.write_text(f"ENTRYPOINT_LAN_IP={value}\n")
+            return subprocess.run(command, env={**env, **overrides}, text=True, capture_output=True)
+
+        valid = preflight("192.168.9.8")
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        for invalid in ("0.0.0.0", "127.0.0.1", "203.0.113.1", "10.77.77.2", "10.2.0.1"):
+            with self.subTest(address=invalid):
+                result = preflight("192.168.9.8", ENTRYPOINT_LAN_IP=invalid)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ENTRYPOINT_LAN_IP", result.stderr)
+        self.assertNotEqual(preflight("0.0.0.0").returncode, 0)
+        self.assertEqual(preflight("0.0.0.0", ENTRYPOINT_LAN_IP="172.21.15.8").returncode, 0)
 
     def test_native_alerter_url_is_preserved_without_stack_env_quoting(self):
         url = "https://example.invalid/api/webhooks/fixture/literal$token?wait=true"

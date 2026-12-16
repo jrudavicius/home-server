@@ -621,7 +621,9 @@ docker compose --env-file stacks/entrypoint/.env.example -f stacks/entrypoint/do
 ```
 
 For browser testing, run the [isolated Seedbox and MaM suites](docs/operations.md#ci-and-local-verification).
-For a manual Pi deployment, follow the [private HTTPS runbook](stacks/entrypoint/README.md).
+For manual deployment on the Pi, use the [private HTTPS runbook](stacks/entrypoint/README.md)
+and `python3 scripts/deploy_entrypoint.py --deploy` from the repository root.
+Omit `--deploy` to validate the effective HTTPS bindings without starting services.
 
 Manage Plex separately with `docker compose up -d` from `stacks/media/`.
 For a manual Seedbox deployment, start entrypoint and verify the host guard,
