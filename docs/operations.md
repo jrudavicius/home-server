@@ -169,10 +169,24 @@ python3 stacks/observability/tests/smoke.py
 python3 stacks/observability/tests/smoke.py --discord
 python3 tests/smoke_private_access.py
 python3 -m unittest discover -s services/seedbox/tests -v
+```
+
+For local **HTTPS browser tests**, install Chrome, OpenSSL and the Playwright
+and torf versions in the [CI workflow](../.github/workflows/validate.yml).
+Run both scripts from the repository root with Docker running.
+
+```sh
+python3 services/seedbox/tests/smoke_seedbox_access.py
 python3 services/seedbox/tests/smoke_mam.py
 ```
 
-Both suites generate an ephemeral certificate with OpenSSL, point the three HTTPS names at loopback and exclude external certificate requests. For both Seedbox browser suites, install the Playwright and torf versions in the CI workflow and use its Chrome browser channel. Run `python3 services/seedbox/tests/smoke_seedbox_access.py`. It starts the current independent media stack and a new Seedbox profile with disposable volumes and loopback-only browser ports. It verifies anonymous access is denied, the authenticated torrent list starts empty, browser upload and inspection work, completed files keep seeding after restart with matching checksums, and Plex stays available while the torrent client is stopped and restarted. No previous release checkout or pre-v1 configuration is needed.
+Both suites generate an ephemeral certificate, point the three HTTPS names
+at loopback and exclude external certificate requests. They need no Pi token
+or production state. The access suite starts the independent media stack
+and a fresh Seedbox profile with disposable volumes. It verifies anonymous
+denial, an initially empty torrent list, browser upload and inspection, and
+continued seeding with matching checksums after restart. Plex stays available
+while the torrent client is stopped and restarted.
 
 The Komodo push webhook can deploy as soon as `main` advances. The
 [main branch ruleset](../.github/rulesets/main.json) requires a pull request,

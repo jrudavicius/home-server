@@ -26,7 +26,9 @@ The procedure needs no change to the shared VPN or peer forwarding.
 
 Set `ENTRYPOINT_LAN_IP` to the current LAN IPv4 in the private bootstrap
 environment for Komodo, or in this stack's `.env` for manual Compose.
-The example's loopback address is for local tests. On moving networks, update
+Use the example's loopback address only to render configuration. For local
+browser tests use the [disposable HTTPS fixtures](../../docs/operations.md#ci-and-local-verification).
+On moving networks, update
 the binding and DNS together. For Komodo, render the Core configuration with
 the reviewed secret-bootstrap service and restart only Core. Keep the deployed
 database and OpenBao overlay intact. Verify the resulting entrypoint environment

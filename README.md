@@ -224,7 +224,7 @@ password changes and keep the private bootstrap file consistent.
 
 #### Manual application deployments
 
-For manual testing, copy each stack's `.env.example` to `.env` in that stack's
+For manual deployment, copy each stack's `.env.example` to `.env` in that stack's
 directory and fill the same credentials there. Set file permissions before
 adding values:
 
@@ -241,13 +241,16 @@ directories, and the default torrent client password filename. The committed
 `bootstrap.env.example` and stack `.env.example` templates remain available
 with empty credential fields.
 
-Create a `.env` file next to `stacks/entrypoint/docker-compose.yml` for local
-manual testing of the entrypoint stack:
+The entrypoint example below is for **configuration rendering only**. Even
+with a loopback LAN address the production stack still binds Netcup, mounts
+the Pi's token and certificate storage, and enables live certificate issuance.
+Use the [disposable HTTPS browser tests](docs/operations.md#ci-and-local-verification)
+for local testing.
 
 ```env
 TRAEFIK_HTTP_PORT=80
 TRAEFIK_DASHBOARD_HOST=traefik.home.arpa
-ENTRYPOINT_LAN_IP=127.0.0.1  # Test binding only. Use the Pi LAN IPv4 for deployment.
+ENTRYPOINT_LAN_IP=127.0.0.1  # Rendering only. Use the Pi LAN IPv4 for deployment.
 
 ENTRYPOINT_TITLE=Home Server
 ENTRYPOINT_SUBTITLE=Raspberry Pi services
@@ -611,12 +614,14 @@ View Komodo logs:
 docker compose --env-file /srv/komodo/bootstrap.env logs -f
 ```
 
-Start the entrypoint stack manually for local testing:
+Validate the entrypoint example locally without starting services:
 
 ```sh
-cd stacks/entrypoint
-docker compose up -d
+docker compose --env-file stacks/entrypoint/.env.example -f stacks/entrypoint/docker-compose.yml config --quiet
 ```
+
+For browser testing, run the [isolated Seedbox and MaM suites](docs/operations.md#ci-and-local-verification).
+For a manual Pi deployment, follow the [private HTTPS runbook](stacks/entrypoint/README.md).
 
 Manage Plex separately with `docker compose up -d` from `stacks/media/`.
 For a manual Seedbox deployment, start entrypoint and verify the host guard,
