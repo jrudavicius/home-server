@@ -102,26 +102,29 @@ token out of diagnostics and propagation checks enabled.
 
 ## DNS and deployment
 
-The existing `seedbox-private-dns.service` uses dnsmasq with `bind-dynamic`,
-`localise-queries`, `no-hosts`, `addn-hosts=/etc/seedbox-private-dns/hosts`,
-`no-resolv` and `server=10.2.0.1`. Keep its LAN and Netcup listener bounds,
-firewall restrictions and local `home.arpa` zone. Inspect the saved files
-before replacing the old two Mousehole rows. Use exactly these rows after
-substituting the real LAN address. Keep unrelated entries intact.
+On a new Pi, [provision the private DNS service](private-dns.md) first.
+For an existing service, preserve its LAN and Netcup listener restrictions,
+firewall, local `home.arpa` zone and Proton upstream. Add
+`local=/homewherever.duckdns.org/` once to `/etc/seedbox-private-dns/dnsmasq.conf`
+so unlisted names in this zone stay local.
+
+On both paths, put these rows in `/etc/seedbox-private-dns/hosts`, substituting
+the current Pi LAN address. Replace the old two Mousehole rows on upgrade.
+Keep unrelated entries intact.
 
 ```text
 <LAN-IPv4> homewherever.duckdns.org seedbox.homewherever.duckdns.org mousehole.homewherever.duckdns.org
 10.77.77.2 homewherever.duckdns.org seedbox.homewherever.duckdns.org mousehole.homewherever.duckdns.org
 ```
 
-Add `local=/homewherever.duckdns.org/` to `/etc/seedbox-private-dns/dnsmasq.conf`
-to keep other queries in the zone local. Check with
+Check with
 `sudo /usr/sbin/dnsmasq --test --conf-file=/etc/seedbox-private-dns/dnsmasq.conf`
-and restart only `seedbox-private-dns.service`. This briefly interrupts DNS
-for opted-in clients. Verify UDP and TCP answers on each network from its own
-client. Use only the Pi’s LAN resolver on the home network, and `10.77.77.2`
-in the owner’s Netcup profiles. General DNS on these clients depends on Proton.
-Do not change router DHCP. Confirm public answers remain empty independently.
+and run `sudo systemctl enable --now seedbox-private-dns.service` on first install
+or `sudo systemctl restart seedbox-private-dns.service` on upgrade. A restart
+briefly interrupts DNS for opted-in clients. [Verify both networks](private-dns.md#verify-the-answers)
+before switching the owner's devices. Leave router DHCP unchanged.
+
+### Deploy both projects
 
 For an upgrade, record the container IDs of `entrypoint-landing-page` and
 `seedbox-mam-recovery` before changing revisions. Both read bind-mounted files
