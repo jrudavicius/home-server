@@ -121,12 +121,26 @@ client. Use only the Pi’s LAN resolver on the home network, and `10.77.77.2`
 in the owner’s Netcup profiles. General DNS on these clients depends on Proton.
 Do not change router DHCP. Confirm public answers remain empty independently.
 
-Sync the reviewed resources. Check the planned service changes. Shared
-Komodo inputs can mark unrelated stacks for redeployment. Target `entrypoint`
-first and verify the HTTPS listener, then have the owner deploy `seedbox`
-with the same mounts and credentials. This can briefly interrupt the proxy,
-transfers and updater. Keep the current torrent profile, downloaded content,
-Mousehole state and recovery database. The owner handles all live MaM activity.
+For an upgrade, record the container IDs of `entrypoint-landing-page` and
+`seedbox-mam-recovery` before changing revisions. Both read bind-mounted files
+only at startup. The `browser-routes` labels change the Compose configuration in
+both directions so a normal deployment recreates them even when Komodo
+selects a full deploy. Keep the current torrent profile, downloaded content,
+Mousehole state and recovery database. The proxy, transfers and updater may
+be interrupted briefly. The owner handles all live MaM activity.
+
+- **Komodo.** Sync the reviewed resources and inspect the planned changes.
+  Shared TOML inputs can mark unrelated stacks for redeployment. Deploy
+  `entrypoint` first, verify the HTTPS listener, then have the owner deploy
+  `seedbox`. Include `landing-page` and `mam-recovery` in their respective stacks.
+- **Manual Compose.** From the reviewed checkout deploy the full `entrypoint`
+  project, verify HTTPS, then have the owner run `docker compose up -d` in
+  `services/seedbox` with the existing mounts and credentials.
+
+After an upgrade compare the two container IDs with the saved IDs. Stop if
+either was reused. On every install check the rendered **Seedbox** and **MaM authorization**
+links against the table above. Require a sign-in challenge on `/mam/` and
+HTTP 200 with the status page after signing in.
 
 ## Verification and rollback
 
@@ -141,10 +155,15 @@ Mousehole state and recovery database. The owner handles all live MaM activity.
   Check the retired HTTP and direct routes, wrong service names, the
   webhook restriction and access loss when Netcup disconnects away.
   The other landing-page cards keep their existing HTTP destinations.
-- If checks fail, pause rollout. Restore the saved entrypoint and Seedbox
+- If checks fail, pause rollout. Record both IDs again before reverting.
+  Restore the saved entrypoint and Seedbox
   revisions together with their previous Core settings, DNS files and
-  dashboard origin. The owner coordinates any Mousehole restart. Reload the
-  private resolver, check SSH, private routing, seeding and the peer lease.
+  dashboard origin. Redeploy the complete `entrypoint` project, verify the old
+  HTTP listener, then have the owner redeploy the complete `seedbox` project.
+  Confirm both IDs change again, the links return to
+  `/seedbox/` and `/seedbox/mam/`, and anonymous status requests return 401.
+  Verify authenticated status from an isolated fixture with synthetic credentials.
+  Reload the private resolver, check SSH, private routing, seeding and the peer lease.
   A rollback to HTTP removes browser encryption. Avoid entering passwords
   over HTTP. Preserve the certificate store for retry and the original #28
   evidence. Leave public DNS addresses empty and keep the VPN guard active.
