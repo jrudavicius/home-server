@@ -2,7 +2,7 @@
 """Exercise a fresh Seedbox through its production proxy and stock torrent client UI."""
 
 import base64
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import http.client
 import json
 import os
@@ -17,6 +17,8 @@ import uuid
 from playwright.sync_api import expect, sync_playwright
 from torf import Torrent
 
+from private_https import HOME, MOUSEHOLE, SEEDBOX, PrivateHTTPS, check_isolation, prepare
+
 
 SERVICE = Path(__file__).resolve().parents[1]
 ROOT = SERVICE.parents[1]
@@ -27,7 +29,7 @@ BLOCKED_HOST = "blocked-seedbox.test"
 def read_list(address, headers, path):
     fields = ["hash_string", "name", "total_size", "status", "upload_ratio"]
     request = {"jsonrpc": "2.0", "id": 1, "method": "torrent_get", "params": {"fields": fields}}
-    connection = http.client.HTTPConnection(address, timeout=5)
+    connection = address.connection()
     try:
         connection.request("POST", path, json.dumps(request),
                            {"Content-Type": "application/json", **headers})
@@ -37,7 +39,7 @@ def read_list(address, headers, path):
         connection.close()
 
 
-def authenticated_list(address, headers, path="/seedbox/rpc"):
+def authenticated_list(address, headers, path="/rpc"):
     status, session, body = read_list(address, headers, path)
     if status == 409 and session:
         headers["X-Transmission-Session-Id"] = session
@@ -62,17 +64,18 @@ def check_upload(address, username, password, headers, plex_address):
         torrent_path = content.with_suffix(".torrent")
         torrent.write(torrent_path)
 
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with playwright.chromium.launch(channel="chrome", args=address.browser_args) as browser:
             page = browser.new_page(http_credentials={"username": username, "password": password},
                                     locale="en-US")
 
-            base = f"http://{address}"
-            page.goto(base)
+            base = "https://" + SEEDBOX
+            page.goto("https://" + HOME)
             card = page.get_by_role("link", name=re.compile("Seedbox"))
-            expect(card).to_have_attribute("href", "/seedbox/")
-            host = address.split(":")[0]
-            other_cards = {"Control plane": f"http://{host}:9120/", "Streaming server": f"http://{plex_address}/web",
-                           "Reverse proxy": base + "/dashboard/", "Log dashboard": f"http://{host}:3000/"}
+            expect(card).to_have_attribute("href", base + "/")
+            expect(page.get_by_role("link", name="MaM authorization")).to_have_attribute("href", base + "/mam/")
+            other_cards = {"Control plane": f"http://{HOME}:9120/",
+                           "Streaming server": f"http://{HOME}:{plex_address.split(':')[1]}/web",
+                           "Reverse proxy": f"http://{HOME}/dashboard/", "Log dashboard": f"http://{HOME}:3000/"}
             for name, url in other_cards.items():
                 expect(page.get_by_role("link", name=re.compile(name))).to_have_attribute("href", url)
 
@@ -87,7 +90,7 @@ def check_upload(address, username, password, headers, plex_address):
             page.on("response", asset)
 
             def rpc_reply(response, method):
-                return (response.url == base + "/seedbox/rpc" and response.status == 200
+                return (response.url == base + "/rpc" and response.status == 200
                         and response.request.post_data_json.get("method") == method)
 
             with page.expect_response(lambda r: rpc_reply(r, "session_get")) as session:
@@ -95,12 +98,12 @@ def check_upload(address, username, password, headers, plex_address):
             version = session.value.json()["result"]["version"]
             if version.split()[0] != "4.1.4":
                 raise AssertionError(f"Expected the pinned Transmission 4.1.4, received {version}")
-            expect(page).to_have_url(base + "/seedbox/web/")
+            expect(page).to_have_url(base + "/web/")
             page.wait_for_load_state("networkidle")  # Finish first-load RPCs before observing the reload.
             with page.expect_response(lambda r: rpc_reply(r, "torrent_get")) as refreshed:
                 page.reload()
             assert isinstance(refreshed.value.json()["result"]["torrents"], list)
-            expect(page).to_have_url(base + "/seedbox/web/")
+            expect(page).to_have_url(base + "/web/")
             assert authenticated_list(address, headers) == []
 
             page.get_by_role("button", name="Open torrent").click()
@@ -120,8 +123,8 @@ def check_upload(address, username, password, headers, plex_address):
             page.get_by_role("button", name="Tiers", exact=True).click()
             tier = page.locator(".tier-list-row").filter(has=page.get_by_title(tracker, exact=True))
             expect(tier.locator(".tier-announce")).to_contain_text("Announce error:", timeout=30_000)
-            expect(page).to_have_url(base + "/seedbox/web/")
-            assert all(url.startswith(base + "/seedbox/") for url in requests if url.startswith("http")), requests
+            expect(page).to_have_url(base + "/web/")
+            assert all(url.startswith(base + "/") for url in requests if url.startswith("http")), requests
             assert all(200 <= status < 400 for _, status, _ in assets), assets
             assert any(k == "script" and "javascript" in mime for k, _, mime in assets), assets
             assert any(k == "stylesheet" and "text/css" in mime for k, _, mime in assets), assets
@@ -136,7 +139,7 @@ def check_upload(address, username, password, headers, plex_address):
 
 
 def check_owner_login(address, username, password, completed_hash=None):
-    path = "/seedbox/rpc"
+    path = "/rpc"
     headers = {}
     for _ in range(60):
         try:
@@ -163,11 +166,11 @@ def check_owner_login(address, username, password, completed_hash=None):
     return headers
 
 
-def check_access(address, username, password, plex_address):
+def check_access(address, username, password, plex_address, plaintext):
     headers = check_owner_login(address, username, password)
-    connection = http.client.HTTPConnection(address, timeout=5)
+    connection = address.connection()
     try:
-        connection.request("GET", "/seedbox/web/")
+        connection.request("GET", "/web/")
         challenge = connection.getresponse()
         assert challenge.status == 401 and challenge.getheader("WWW-Authenticate", "").startswith("Basic ")
         challenge.read()
@@ -175,35 +178,67 @@ def check_access(address, username, password, plex_address):
         connection.close()
 
     check_upload(address, username, password, headers, plex_address)
-    check_blocked_routes(address, headers)
+    check_blocked_routes(address, headers, plaintext)
 
 
-def check_blocked_routes(address, headers):
-    # Use valid owner credentials and session ID, without following redirects.
-    direct_paths = ("/transmission/", "/transmission/web/", "/transmission/rpc")
-    blocked_host_paths = ("/", *direct_paths, "/seedbox/", "/seedbox/web/", "/seedbox/rpc", "/seedbox/mam/")
-    connection = http.client.HTTPConnection(address, timeout=5)
-    try:
-        for host, paths in (
-            (address, direct_paths),
-            ("transmission.home.arpa", blocked_host_paths),
-            (BLOCKED_HOST, blocked_host_paths),
-        ):
-            for path in paths:
-                auth = {**headers, "Host": host}
-                if path.endswith("rpc"):
-                    body = {"jsonrpc": "2.0", "id": 1, "method": "torrent_get", "params": {"fields": ["name"]}}
-                    connection.request("POST", path, json.dumps(body), {**auth, "Content-Type": "application/json"})
-                else:
-                    connection.request("GET", path, headers=auth)
-                response = connection.getresponse()
-                response.read()
-                assert response.status in (404, 405) and not response.getheader("Location"), (host, path, response.status)
-        connection.request("GET", "/dashboard/")
-        response = connection.getresponse()
+def assert_denied(conn, host, paths, headers):
+    # Use synthetic valid credentials and do not follow redirects.
+    for path in paths:
+        conn.request("POST" if path.endswith("rpc") else "GET", path, headers={**headers, "Host": host})
+        response = conn.getresponse()
+        response.read()
+        assert response.status == 404 and response.getheader("Location") is None, (host, path, response.status)
+
+
+def check_blocked_seedbox(address, headers):
+    # A proxy still loading its routers could return 404 for every request.
+    for _ in range(60):
+        try:
+            with closing(address.connection(HOME)) as conn:
+                conn.request("GET", "/")
+                response = conn.getresponse()
+                if response.status == 200 and b"MaM authorization" in response.read():
+                    break
+        except (OSError, http.client.HTTPException):
+            pass
+        time.sleep(0.5)
+    else:
+        raise AssertionError("The landing page never loaded after changing the blocked hostname")
+
+    with closing(address.connection(SEEDBOX)) as conn:
+        assert_denied(conn, SEEDBOX, ("/", "/web", "/web/", "/rpc", "/mam/"), headers)
+
+
+def check_blocked_routes(address, headers, plaintext):
+    retired = ("/transmission/", "/transmission/web/", "/transmission/rpc",
+               "/seedbox/", "/seedbox/web/", "/seedbox/rpc", "/seedbox/mam/")
+    private = ("/web/", "/rpc", "/mam/", "/state", "/cookie")
+    for host, paths in (
+        (SEEDBOX, (*retired, "/state", "/cookie", "/dashboard/", "/api/overview")),
+        (HOME, (*retired, *private, "/dashboard/")),
+        (MOUSEHOLE, (*retired, "/rpc", "/mam/")),
+        ("drive." + HOME, ("/", *private)),
+        ("unknown." + HOME, ("/", *private)),
+    ):
+        with closing(address.connection(host)) as conn:
+            assert_denied(conn, host, paths, headers)
+
+    with closing(http.client.HTTPConnection(plaintext, timeout=5)) as conn:
+        # Old LAN and Netcup bookmarks change the Host header only. Stay on loopback.
+        bookmarks = (HOME, "192.168.9.8", "10.77.77.2", plaintext)
+        for host in bookmarks:
+            assert_denied(conn, host, (*retired, *private), headers)
+        for host in (SEEDBOX, MOUSEHOLE, "mousehole.home.arpa", "transmission.home.arpa", BLOCKED_HOST):
+            assert_denied(conn, host, ("/", *retired, *private), headers)
+
+        for host in bookmarks:
+            conn.request("GET", "/", headers={"Host": host})
+            response = conn.getresponse()
+            response.read()
+            assert response.status in (301, 302) and response.getheader("Location") == f"https://{HOME}/", host
+        conn.request("GET", "/dashboard/")
+        response = conn.getresponse()
         assert response.status == 200 and b"Traefik" in response.read()
-    finally:
-        connection.close()
 
 
 def seed(compose, env, name):
@@ -260,6 +295,9 @@ def main():
     media += ["-f", str(FIXTURES / "media.yml")]
 
     with ExitStack() as cleanup:
+        folder = Path(cleanup.enter_context(tempfile.TemporaryDirectory()))
+        client += ["-f", prepare(folder, env)]
+        check_isolation(json.loads(run(*client, "config", "--format", "json")))
         # Tear down the proxy before the media project removes its shared bridge.
         for command in (media, client):
             cleanup.callback(run, *command, "down", "--volumes", "--remove-orphans")
@@ -280,10 +318,10 @@ def main():
 
         check_plex()
         run(*client, "up", "-d", "--wait", "--wait-timeout", "60", "reverse-proxy")
-        address = run(*client, "port", "reverse-proxy", "80")
-        env["TRAEFIK_HTTP_PORT"] = address.split(":")[1]
+        plaintext = run(*client, "port", "reverse-proxy", "80")
+        address = PrivateHTTPS(run(*client, "port", "reverse-proxy", "443"), env)
         run(*client, "up", "-d", "--wait", "--wait-timeout", "60", "landing-page", "torrent-client")
-        check_access(address, project, password, plex_address)
+        check_access(address, project, password, plex_address, plaintext)
         client_id = run(*client, "ps", "-q", "torrent-client")
         ports = json.loads(run("docker", "inspect", "--format", "{{json .NetworkSettings.Ports}}", client_id))
         assert not any(ports.values()), ports
@@ -308,8 +346,12 @@ def main():
         run(*client, "up", "-d", "--wait", "--no-deps", "torrent-client")
         assert completed_state(client, env, password, allocated_port) == before
         headers = check_owner_login(address, project, password, before[0])
-        check_blocked_routes(address, headers)
+        check_blocked_routes(address, headers, plaintext)
         check_plex()
+        # This exact origin and login just succeeded. Only the proxy policy changes.
+        env["ENTRYPOINT_BLOCKED_HOST"] = SEEDBOX
+        run(*client, "up", "-d", "--no-deps", "--wait", "--wait-timeout", "60", "reverse-proxy")
+        check_blocked_seedbox(PrivateHTTPS(run(*client, "port", "reverse-proxy", "443"), env), headers)
         print("Fresh authenticated browser upload and inspection passed. Completed files kept seeding "
               "with matching checksums after restart; Plex stayed available independently.")
 

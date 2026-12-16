@@ -259,9 +259,9 @@
             <span class="mark">SB</span>
             <span class="badge">torrents</span>
           </div>
-          <h2><a href="/seedbox/">Seedbox</a></h2>
+          <h2><a href="https://seedbox.homewherever.duckdns.org/">Seedbox</a></h2>
           <p class="description">Upload torrents and inspect their progress in the torrent client.</p>
-          <p><a href="/seedbox/mam/">MaM authorization</a></p>
+          <p><a href="https://seedbox.homewherever.duckdns.org/mam/">MaM authorization</a></p>
         </article>
       </section>
 
@@ -280,7 +280,7 @@
           return "";
         }
 
-        var protocol = window.location.protocol || "http:";
+        var protocol = "http:";
         var currentPort = window.location.port;
         var portSegment = port === "80" ? "" : ":" + port;
 
@@ -296,7 +296,7 @@
           return "";
         }
 
-        var protocol = window.location.protocol || "http:";
+        var protocol = "http:";
         return protocol + "//" + host + cleanPath(path);
       }
 

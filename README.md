@@ -143,6 +143,10 @@ before starting the root stack. Every value must be nonempty and single-line.
 | `GRAFANA_ADMIN_PASSWORD` | Grafana administrator password. | `observability` |
 | `TORRENT_CLIENT_USERNAME` | Seedbox owner’s torrent client username. | `seedbox` |
 
+For `entrypoint`, also set `ENTRYPOINT_LAN_IP` and `ENTRYPOINT_ACME_EMAIL`
+in the private bootstrap file. Core can start without these for recovery.
+See the [private HTTPS runbook](stacks/entrypoint/README.md) before deployment.
+
 Keep `NGROK_AUTHTOKEN` if retaining the ngrok rollback option. It is optional for
 the root stack and required only when starting `public-access`.
 
@@ -224,7 +228,7 @@ password changes and keep the private bootstrap file consistent.
 
 #### Manual application deployments
 
-For manual testing, copy each stack's `.env.example` to `.env` in that stack's
+For manual deployment, copy each stack's `.env.example` to `.env` in that stack's
 directory and fill the same credentials there. Set file permissions before
 adding values:
 
@@ -241,13 +245,17 @@ directories, and the default torrent client password filename. The committed
 `bootstrap.env.example` and stack `.env.example` templates remain available
 with empty credential fields.
 
-Create a `.env` file next to `stacks/entrypoint/docker-compose.yml` for local
-manual testing of the entrypoint stack:
+The entrypoint example below is for **configuration rendering only**. Even
+with a loopback LAN address the production stack still binds Netcup, mounts
+the Pi's token and certificate storage, and enables live certificate issuance.
+Use the [disposable HTTPS browser tests](docs/operations.md#ci-and-local-verification)
+for local testing.
 
 ```env
 TRAEFIK_HTTP_PORT=80
 TRAEFIK_DASHBOARD_HOST=traefik.home.arpa
-TRAEFIK_LOG_LEVEL=INFO
+ENTRYPOINT_LAN_IP=127.0.0.1  # Rendering only. Use the Pi LAN IPv4 for deployment.
+ENTRYPOINT_ACME_EMAIL=render@example.invalid  # Rendering only. Use a real contact for deployment.
 
 ENTRYPOINT_TITLE=Home Server
 ENTRYPOINT_SUBTITLE=Raspberry Pi services
@@ -299,9 +307,12 @@ NGROK_INSPECT_PORT=4040
 NGROK_DOCKER_NETWORK=portainer_network
 ```
 
-Traefik listens on `TRAEFIK_HTTP_PORT`. The landing page links to services using
-the current browser hostname. **Seedbox** uses `/seedbox/` on the same port.
-The other cards use each service’s configured port or URL.
+[Provision private HTTPS and DNS](stacks/entrypoint/README.md) before deploying
+`entrypoint`. Traefik serves the Home Server, Seedbox and Mousehole on their
+private HTTPS names. Set `ENTRYPOINT_LAN_IP` and `ENTRYPOINT_ACME_EMAIL` in the
+Pi's bootstrap file for Komodo or the entrypoint `.env` for manual Compose. The remaining
+management and media cards use their existing HTTP ports or configured URLs.
+`TRAEFIK_HTTP_PORT` still serves the separate private management routes.
 
 Traefik also supports hostname routes. Point the hostnames in
 `TRAEFIK_DASHBOARD_HOST`, `KOMODO_TRAEFIK_HOST`, `GRAFANA_TRAEFIK_HOST`
@@ -608,12 +619,16 @@ View Komodo logs:
 docker compose --env-file /srv/komodo/bootstrap.env logs -f
 ```
 
-Start the entrypoint stack manually for local testing:
+Validate the entrypoint example locally without starting services:
 
 ```sh
-cd stacks/entrypoint
-docker compose up -d
+ENTRYPOINT_ACME_EMAIL=render@example.invalid docker compose --env-file stacks/entrypoint/.env.example -f stacks/entrypoint/docker-compose.yml config --quiet
 ```
+
+For browser testing, run the [isolated Seedbox and MaM suites](docs/operations.md#ci-and-local-verification).
+For manual deployment on the Pi, use the [private HTTPS runbook](stacks/entrypoint/README.md)
+and `python3 scripts/deploy_entrypoint.py --deploy` from the repository root.
+Omit `--deploy` to validate the effective HTTPS bindings without starting services.
 
 Manage Plex separately with `docker compose up -d` from `stacks/media/`.
 For a manual Seedbox deployment, start entrypoint and verify the host guard,
@@ -799,8 +814,8 @@ IPv6 is disabled in the container and external IPv6 is blocked by the host
 guard; DNS uses Proton's tunnel resolver.
 
 The torrent client also joins the internal `seedbox_ui` bridge, where Traefik
-connects to `seedbox-torrent-client:9091`. The browser uses `/seedbox/` on
-the private landing-page listener. The torrent client
+connects to `seedbox-torrent-client:9091`. The browser uses
+`https://seedbox.homewherever.duckdns.org/` on the private HTTPS listener. The torrent client
 never joins the ordinary `portainer_network`. The Pi, Plex, ngrok, Komodo, and
 other Pi services also use Proton. If Proton fails, their internet access stops
 while local access and the separate `wg-netcup` management tunnel remain

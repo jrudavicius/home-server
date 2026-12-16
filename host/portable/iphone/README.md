@@ -1,7 +1,9 @@
 # iPhone browser access
 
-At home, the Mac and iPhone use the Pi's LAN address for the Seedbox web interface.
-Away, connect to Netcup WireGuard and use `http://10.77.77.2/seedbox/`.
+Use `https://homewherever.duckdns.org/` and follow **Seedbox** to
+`https://seedbox.homewherever.duckdns.org/`. At home, set the Wi-Fi network’s
+DNS to the Pi’s LAN address. Away, connect to Netcup WireGuard. Its DNS
+setting sends ordinary lookups to the Pi too. [Private DNS and HTTPS](../../../stacks/entrypoint/README.md)
 Enroll the real phone during
 the [Seedbox deployment](https://github.com/jrudavicius/home-server/issues/28).
 

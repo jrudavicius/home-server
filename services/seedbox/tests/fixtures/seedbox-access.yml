@@ -15,7 +15,6 @@ services:
       file: ../../stacks/entrypoint/docker-compose.yml
       service: reverse-proxy
     container_name: ${SEEDBOX_TEST_ID}-proxy
-    ports: !override ["127.0.0.1::80"]
   landing-page:
     extends:
       file: ../../stacks/entrypoint/docker-compose.yml

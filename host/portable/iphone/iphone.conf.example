@@ -1,6 +1,7 @@
 [Interface]
 PrivateKey = IPHONE_PRIVATE_KEY
 Address = 10.77.77.4/32
+DNS = 10.77.77.2
 
 [Peer]
 PublicKey = NETCUP_PUBLIC_KEY
