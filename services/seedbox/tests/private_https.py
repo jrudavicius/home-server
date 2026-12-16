@@ -18,7 +18,8 @@ FIXTURES = Path(__file__).parent / "fixtures"
 def prepare(directory, env):
     target = directory / "fixture-tls"
     target.mkdir(mode=0o700)
-    env.update(ENTRYPOINT_LAN_IP="127.0.0.1", HTTPS_FIXTURE_DIR=str(target))
+    env.update(ENTRYPOINT_LAN_IP="127.0.0.1", ENTRYPOINT_ACME_EMAIL="browser-fixture@example.invalid",
+               HTTPS_FIXTURE_DIR=str(target))
     subprocess.run([
         "openssl", "req", "-newkey", "rsa:2048", "-nodes", "-x509", "-days", "1",
         "-subj", "/CN=" + HOME, "-addext", f"subjectAltName=DNS:{HOME},DNS:*.{HOME}",

@@ -87,6 +87,7 @@ def main():
         'KOMODO_WEBHOOK_SECRET',
     )})
     env['GRAFANA_DISCORD_WEBHOOK_URL'] = 'https://example.invalid/validation-only'
+    env['ENTRYPOINT_ACME_EMAIL'] = 'validation@example.invalid'
     # The retained ngrok rollback stack still needs a token to render; the
     # active root management stack no longer requires an ngrok account.
     env['NGROK_AUTHTOKEN'] = 'validation-only-ngrok-token'

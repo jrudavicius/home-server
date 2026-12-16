@@ -20,6 +20,7 @@ def main():
     env = {key: value for key, value in os.environ.items()
            if key in ('PATH', 'HOME', 'TMPDIR', 'DOCKER_HOST', 'DOCKER_CONTEXT')}
     entrypoint = ROOT / 'stacks/entrypoint'
+    env['ENTRYPOINT_ACME_EMAIL'] = 'webhook-fixture@example.invalid'
     production = json.loads(subprocess.check_output([
         'docker', 'compose', '--env-file', str(entrypoint / '.env.example'),
         '-f', str(entrypoint / 'docker-compose.yml'), 'config', '--format', 'json',

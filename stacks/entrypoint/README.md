@@ -24,15 +24,20 @@ from the Pi. Confirm both private addresses belong to the Pi, TCP 443 is free,
 the host guard is active and traffic to `10.2.0.1` uses `wg-proton`.
 The procedure needs no change to the shared VPN or peer forwarding.
 
-Set `ENTRYPOINT_LAN_IP` to the current LAN IPv4 in the private bootstrap
-environment for Komodo, or in this stack's `.env` for manual Compose.
+Set `ENTRYPOINT_LAN_IP` to the current Pi LAN IPv4 and `ENTRYPOINT_ACME_EMAIL`
+to a working account email in the private bootstrap environment for Komodo
+or in this stack's private `.env` for manual Compose. Use the same email for
+the staging run below. It is sent to the certificate authority and visible
+to Docker administrators in the proxy command. Keep it out of Git and
+shared diagnostics.
+
 Use the example's loopback address only to render configuration. For local
 browser tests use the [disposable HTTPS fixtures](../../docs/operations.md#ci-and-local-verification).
-On moving networks, update
-the binding and DNS together. For Komodo, render the Core configuration with
-the reviewed secret-bootstrap service and restart only Core. Keep the deployed
+On moving networks, update the binding and DNS together. For Komodo,
+render the Core configuration with the reviewed secret-bootstrap service
+and restart only Core. Keep the deployed
 database and OpenBao overlay intact. Verify the resulting entrypoint environment
-before deployment. The LAN binding is mandatory for the proxy, optional for
+before deployment. Both settings are required by the proxy and optional for
 standalone recovery of Core.
 
 ## Certificate preparation
@@ -74,23 +79,15 @@ can include a token in error text, so the proxy suppresses nonfatal logs
 and Docker log collection. Check certificate validity directly.
 
 For the first issuance, test the exact names against [Let's Encrypt staging](https://letsencrypt.org/docs/staging-environment/)
-before the production switch. From this directory use a private `.env` and
-the reviewed image. On an existing installation with the external networks
-present, the following one-off proxy only publishes a loopback port. It has a
-separate certificate store. Do not enter credentials on the staging site.
+before the production switch. From this directory use a restricted `.env`
+with both settings above, including when preparing a Komodo deployment.
+With the external network present, the [staging overlay](docker-compose.staging.yml)
+publishes only a loopback port and writes to `staging.json`. Do not enter
+credentials on the staging site.
 
 ```sh
-docker compose run --rm --no-deps -p 127.0.0.1:18443:443 reverse-proxy \
-  --log.level=FATAL --entrypoints.private.address=:443 \
-  --entrypoints.web.address=:80 --entrypoints.github-webhook.address=:9121 \
-  --providers.file.directory=/etc/traefik/dynamic \
-  --entrypoints.private.http.tls.certresolver=staging \
-  '--entrypoints.private.http.tls.domains[0].main=homewherever.duckdns.org' \
-  '--entrypoints.private.http.tls.domains[0].sans=*.homewherever.duckdns.org' \
-  --certificatesresolvers.staging.acme.storage=/acme/staging.json \
-  --certificatesresolvers.staging.acme.dnschallenge.provider=duckdns \
-  --certificatesresolvers.staging.acme.dnschallenge.resolvers=10.2.0.1:53 \
-  --certificatesresolvers.staging.acme.caserver=https://acme-staging-v02.api.letsencrypt.org/directory
+docker compose -f docker-compose.yml -f docker-compose.staging.yml \
+  run --rm --no-deps --service-ports reverse-proxy
 ```
 
 Allow for DNS propagation. In another Pi terminal use
@@ -99,6 +96,30 @@ Check for the staging issuer and both names. Stop the one-off proxy and
 confirm it is gone before production issuance. If issuance fails, check
 the clock, file modes, outbound DNS and provider availability. Keep the
 token out of diagnostics and propagation checks enabled.
+
+### Verify ACME account reuse
+
+[Traefik 3.1.7](https://github.com/traefik/traefik/blob/v3.1.7/pkg/provider/acme/provider.go#L305-L319)
+creates a new account when it needs an ACME client and the saved email is
+empty. Retain both mode `0600` stores across restarts. For each resolver,
+record the registration fingerprint privately after its first successful
+order. Repeat after a restart **and** the next order or renewal. A cached
+certificate alone cannot confirm reuse. The fingerprint must match for that
+resolver. Never delete a certificate or force production issuance to test this.
+
+```sh
+# For production use "private acme.json" in place of "staging staging.json".
+sudo python3 -I -B - staging staging.json <<'PY'
+import hashlib, json, pathlib, sys
+resolver, filename = sys.argv[1:]
+with (pathlib.Path("/srv/server/config/entrypoint/acme") / filename).open() as store:
+    account = json.load(store)[resolver]["Account"]
+uri = account["Registration"]["uri"]
+if not account.get("Email") or not uri:
+    sys.exit("Incomplete ACME registration")
+print(resolver, hashlib.sha256(uri.encode()).hexdigest())
+PY
+```
 
 ## DNS and deployment
 

@@ -143,6 +143,10 @@ before starting the root stack. Every value must be nonempty and single-line.
 | `GRAFANA_ADMIN_PASSWORD` | Grafana administrator password. | `observability` |
 | `TORRENT_CLIENT_USERNAME` | Seedbox owner’s torrent client username. | `seedbox` |
 
+For `entrypoint`, also set `ENTRYPOINT_LAN_IP` and `ENTRYPOINT_ACME_EMAIL`
+in the private bootstrap file. Core can start without these for recovery.
+See the [private HTTPS runbook](stacks/entrypoint/README.md) before deployment.
+
 Keep `NGROK_AUTHTOKEN` if retaining the ngrok rollback option. It is optional for
 the root stack and required only when starting `public-access`.
 
@@ -251,6 +255,7 @@ for local testing.
 TRAEFIK_HTTP_PORT=80
 TRAEFIK_DASHBOARD_HOST=traefik.home.arpa
 ENTRYPOINT_LAN_IP=127.0.0.1  # Rendering only. Use the Pi LAN IPv4 for deployment.
+ENTRYPOINT_ACME_EMAIL=render@example.invalid  # Rendering only. Use a real contact for deployment.
 
 ENTRYPOINT_TITLE=Home Server
 ENTRYPOINT_SUBTITLE=Raspberry Pi services
@@ -304,8 +309,8 @@ NGROK_DOCKER_NETWORK=portainer_network
 
 [Provision private HTTPS and DNS](stacks/entrypoint/README.md) before deploying
 `entrypoint`. Traefik serves the Home Server, Seedbox and Mousehole on their
-private HTTPS names. Set `ENTRYPOINT_LAN_IP` in the Pi's bootstrap file for
-Komodo or in the entrypoint environment for manual Compose. The remaining
+private HTTPS names. Set `ENTRYPOINT_LAN_IP` and `ENTRYPOINT_ACME_EMAIL` in the
+Pi's bootstrap file for Komodo or the entrypoint `.env` for manual Compose. The remaining
 management and media cards use their existing HTTP ports or configured URLs.
 `TRAEFIK_HTTP_PORT` still serves the separate private management routes.
 
@@ -617,7 +622,7 @@ docker compose --env-file /srv/komodo/bootstrap.env logs -f
 Validate the entrypoint example locally without starting services:
 
 ```sh
-docker compose --env-file stacks/entrypoint/.env.example -f stacks/entrypoint/docker-compose.yml config --quiet
+ENTRYPOINT_ACME_EMAIL=render@example.invalid docker compose --env-file stacks/entrypoint/.env.example -f stacks/entrypoint/docker-compose.yml config --quiet
 ```
 
 For browser testing, run the [isolated Seedbox and MaM suites](docs/operations.md#ci-and-local-verification).

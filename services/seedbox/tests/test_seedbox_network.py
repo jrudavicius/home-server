@@ -11,16 +11,20 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def compose_config(directory, **overrides):
+def compose_config(directory, overlay=None, **overrides):
     directory = ROOT / directory
     # Do not let an operator's shell override the committed example settings.
     env = {key: value for key, value in os.environ.items() if key in ("PATH", "HOME", "TMPDIR")}
     # The credential template is deliberately empty; use a test-only username.
     env["TORRENT_CLIENT_USERNAME"] = "test-only-user"
+    env["ENTRYPOINT_ACME_EMAIL"] = "acme-fixture@example.invalid"
     env.update(overrides)
+    command = ["docker", "compose", "--env-file", str(directory / ".env.example"),
+               "-f", str(directory / "docker-compose.yml")]
+    if overlay:
+        command.extend(["-f", str(directory / overlay)])
     result = subprocess.run(
-        ["docker", "compose", "--env-file", str(directory / ".env.example"),
-         "-f", str(directory / "docker-compose.yml"), "config", "--format", "json"],
+        [*command, "config", "--format", "json"],
         check=True, capture_output=True, text=True, env=env,
     )
     return json.loads(result.stdout)
@@ -198,6 +202,31 @@ class SeedboxNetworking(unittest.TestCase):
             self.assertNotIn("DUCKDNS", json.dumps(service))
             self.assertFalse({m["source"] for m in service.get("volumes", [])} &
                              {mounts[token]["source"], mounts["/acme"]["source"]})
+
+    def test_acme_resolvers_require_a_private_email_and_use_separate_accounts(self):
+        stacks = tomllib.loads((ROOT / "komodo/stacks.toml").read_text())["stack"]
+        env = next(s["config"]["environment"] for s in stacks if s["name"] == "entrypoint")
+        self.assertIn("ENTRYPOINT_ACME_EMAIL=[[ENTRYPOINT_ACME_EMAIL]]", env.splitlines())
+        for resolver, overlay, store in (
+            ("private", None, "acme.json"),
+            ("staging", "docker-compose.staging.yml", "staging.json"),
+        ):
+            with self.subTest(resolver=resolver):
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    compose_config("stacks/entrypoint", overlay, ENTRYPOINT_ACME_EMAIL="")
+                self.assertIn("ENTRYPOINT_ACME_EMAIL", error.exception.stderr)
+                proxy = compose_config("stacks/entrypoint", overlay)["services"]["reverse-proxy"]
+                flags = proxy["command"]
+                prefix = f"--certificatesresolvers.{resolver}.acme."
+                self.assertIn(prefix + "email=acme-fixture@example.invalid", flags)
+                self.assertIn(prefix + "storage=/acme/" + store, flags)
+                self.assertIn(f"--entrypoints.private.http.tls.certresolver={resolver}", flags)
+                if resolver == "staging":
+                    self.assertIn(prefix + "caserver=https://acme-staging-v02.api.letsencrypt.org/directory", flags)
+                    self.assertEqual([(p["host_ip"], p["published"], p["target"]) for p in proxy["ports"]],
+                                     [("127.0.0.1", "18443", 443)])
+                else:
+                    self.assertFalse(any("caserver=" in arg for arg in flags))
 
     def test_mousehole_only_accepts_its_private_https_origin(self):
         env = self.seedbox["services"]["mousehole"]["environment"]

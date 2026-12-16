@@ -102,13 +102,28 @@ class BootstrapSecretsTests(unittest.TestCase):
         config = bootstrap.core_config(dict(self.values, ENTRYPOINT_LAN_IP="192.168.9.8"))
         self.assertEqual(json.loads(config["secrets"]["ENTRYPOINT_LAN_IP"]), "192.168.9.8")
 
+    def test_entrypoint_settings_reach_the_secret_bootstrap(self):
+        root = SCRIPT.parents[1]
+        env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR") if k in os.environ}
+        env.update(self.values, KOMODO_DATABASE_USERNAME="fixture", KOMODO_DATABASE_PASSWORD="fixture",
+                   KOMODO_INIT_ADMIN_USERNAME="fixture", KOMODO_INIT_ADMIN_PASSWORD="fixture",
+                   KOMODO_WEBHOOK_SECRET="fixture", ENTRYPOINT_ACME_EMAIL="acme-fixture@example.invalid",
+                   ENTRYPOINT_LAN_IP="192.168.9.8")
+        rendered = subprocess.check_output(
+            ["docker", "compose", "--env-file", "bootstrap.env.example", "-f", "docker-compose.yml",
+             "config", "--format", "json"], cwd=root, env=env)
+        settings = json.loads(rendered)["services"]["secret-bootstrap"]["environment"]
+        secrets = bootstrap.core_config(settings)["secrets"]
+        for key in ("ENTRYPOINT_LAN_IP", "ENTRYPOINT_ACME_EMAIL"):
+            self.assertEqual(json.loads(secrets[key]), env[key])
+
     def test_manual_entrypoint_checks_the_effective_compose_binding(self):
         env_file = self.folder / "entrypoint.env"
         command = [sys.executable, str(SCRIPT.with_name("deploy_entrypoint.py")), "--env-file", str(env_file)]
         env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR") if k in os.environ}
 
         def preflight(value, **overrides):
-            env_file.write_text(f"ENTRYPOINT_LAN_IP={value}\n")
+            env_file.write_text(f"ENTRYPOINT_LAN_IP={value}\nENTRYPOINT_ACME_EMAIL=acme-fixture@example.invalid\n")
             return subprocess.run(command, env={**env, **overrides}, text=True, capture_output=True)
 
         valid = preflight("192.168.9.8")
@@ -186,6 +201,7 @@ class BootstrapSecretsTests(unittest.TestCase):
             self.values,
             GRAFANA_ADMIN_USER="space # quote' double\" slash\\ ž🔑",
             GRAFANA_ADMIN_PASSWORD="literal${UNSET}$$\\'\"#=ends\\",
+            ENTRYPOINT_ACME_EMAIL="acme+fixture@example.invalid",
             PLEX_CLAIM="claim-test-only",
             GRAFANA_DISCORD_WEBHOOK_URL="https://example.invalid/literal$token",
         )

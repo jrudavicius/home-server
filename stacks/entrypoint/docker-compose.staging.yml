@@ -1,0 +1,18 @@
+# Use only for the one-off staging run. Compose replaces the production command.
+services:
+  reverse-proxy:
+    ports: !override ["127.0.0.1:18443:443"]
+    command:
+      - --log.level=FATAL
+      - --entrypoints.private.address=:443
+      - --entrypoints.web.address=:80
+      - --entrypoints.github-webhook.address=:9121
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --entrypoints.private.http.tls.certresolver=staging
+      - --entrypoints.private.http.tls.domains[0].main=homewherever.duckdns.org
+      - --entrypoints.private.http.tls.domains[0].sans=*.homewherever.duckdns.org
+      - --certificatesresolvers.staging.acme.email=${ENTRYPOINT_ACME_EMAIL:?Set the ACME account email}
+      - --certificatesresolvers.staging.acme.storage=/acme/staging.json
+      - --certificatesresolvers.staging.acme.dnschallenge.provider=duckdns
+      - --certificatesresolvers.staging.acme.dnschallenge.resolvers=10.2.0.1:53
+      - --certificatesresolvers.staging.acme.caserver=https://acme-staging-v02.api.letsencrypt.org/directory
